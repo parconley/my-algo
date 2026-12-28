@@ -83,7 +83,7 @@ export function article(html, base) {
 }
 const meta = (html, name) => { const m = html.slice(0, 3e5).match(new RegExp(`<meta\\b[^>]*(?:property|name)=["']${name}["'][^>]*>`, 'i'))?.[0]; return m ? attr(m, 'content') : ''; };
 /** The picture and one-line summary a page offers to anyone who links to it. */
-export const card = (html, base) => { const img = web(meta(html, 'og:image') || meta(html, 'twitter:image'), base); return { img: img?.startsWith('https:') ? img : null, desc: plain(meta(html, 'og:description') || meta(html, 'description')).slice(0, 400) }; };
+export const card = (html, base) => { const pic = meta(html, 'og:image') || meta(html, 'twitter:image'), img = pic && web(pic, base); return { img: img?.startsWith('https:') ? img : null, desc: plain(meta(html, 'og:description') || meta(html, 'description')).slice(0, 400) }; };
 
 export async function peek(url) { return isPublic(url) ? card(await get(url), url) : {}; }
 
@@ -94,7 +94,21 @@ function capped(list) { let n = 0; const walk = (l, deep) => l.filter(c => c.bod
 /** Some sites give a flat list where each reply names its parent. */
 function nest(flat) { const by = new Map(flat.map(c => [c.id, c])), top = []; for (const c of flat) (by.get(c.parent)?.kids ?? top).push(c); return top; }
 
-const hn = async id => { const walk = c => ({ by: c.author, at: c.created_at_i * 1000, body: blocks(c.text ?? '', 'https://news.ycombinator.com'), kids: c.children.filter(k => k.text).map(walk) }); const t = await get(`https://hn.algolia.com/api/v1/items/${id}`, 'json'); return { text: t.text, list: t.children.filter(k => k.text).map(walk) }; };
+/** Hacker News's own service gives one comment at a time, so ask for many at once, level by level, and stop after a few seconds: a story shouldn't wait for its last comment. */
+async function hn(id, patience = 4000) {
+  const one = n => get(`https://hacker-news.firebaseio.com/v0/item/${n}.json`, 'json'), story = await one(id), end = Date.now() + patience;
+  if (!story) throw new Error('That story is gone');
+  const top = { ids: story.kids ?? [], kids: [] }; let level = [top], left = MOST;
+  for (let deep = 0; deep < 7 && level.length && left > 0 && Date.now() < end; deep++) {
+    const want = level.flatMap(p => p.ids.map(n => ({ n, p }))).slice(0, left), next = []; left -= want.length;
+    const late = new Promise(r => setTimeout(r, Math.max(0, end - Date.now())).unref());
+    const got = want.map(() => null); await Promise.race([Promise.all(want.map(async ({ n }, k) => { got[k] = await one(n).catch(() => null); })), late]);
+    [...got].forEach((c, k) => { if (!c || c.dead || c.deleted || !c.text) return; const made = { by: c.by, at: c.time * 1000, body: blocks(c.text, 'https://news.ycombinator.com'), kids: [], ids: c.kids ?? [] }; want[k].p.kids.push(made); next.push(made); });
+    level = next;
+  }
+  const clean = l => l.map(({ ids, kids, ...c }) => ({ ...c, kids: clean(kids) }));
+  return { text: story.text, list: clean(top.kids) };
+}
 /** Blogs run on WordPress publish each post's comments as a feed of their own. */
 async function blogTalk(url) {
   const xml = await get(`${url.replace(/\/$/, '')}/feed/`), field = (e, n) => e.match(new RegExp(`<${n}>([\\s\\S]*?)</${n}>`))?.[1].replace(/^\s*<!\[CDATA\[|\]\]>\s*$/g, '') ?? '';
@@ -112,12 +126,12 @@ async function elsewhere(url) {
 
 const open = {
   async hn(i) {
-    const { text, list } = await hn(i.talk.split('=').pop());
-    return { body: text ? blocks(text, i.url) : i.url === i.talk ? [] : await page(i.url).catch(() => []), talk: { where: 'Hacker News', talk: i.talk, list } };
+    const [said, its] = await Promise.all([hn(i.talk.split('=').pop()).catch(e => ({ why: e.message })), i.url === i.talk ? { body: [] } : story(i.url)]);
+    return { ...its, why: its.why ?? said.why, body: [...(said.text ? blocks(said.text, i.url) : []), ...its.body], talk: said.list && { where: 'Hacker News', talk: i.talk, list: said.list } };
   },
   async lobsters(i) {
-    const t = await get(`${i.talk.replace(/\/s\/(\w+).*/, '/s/$1')}.json`, 'json');
-    return { body: i.url === i.talk ? blocks(t.description ?? '', i.url) : await page(i.url).catch(() => []), talk: { where: 'Lobsters', talk: i.talk, list: nest(t.comments.map(c => ({ id: c.short_id, parent: c.parent_comment, by: c.commenting_user, at: Date.parse(c.created_at), pop: c.score, body: blocks(c.comment, i.url), kids: [] }))) } };
+    const [t, its] = await Promise.all([get(`${i.talk.replace(/\/s\/(\w+).*/, '/s/$1')}.json`, 'json'), i.url === i.talk ? null : story(i.url)]);
+    return { ...(its ?? { body: blocks(t.description ?? '', i.url) }), talk: { where: 'Lobsters', talk: i.talk, list: nest(t.comments.map(c => ({ id: c.short_id, parent: c.parent_comment, by: c.commenting_user, at: Date.parse(c.created_at), pop: c.score, body: blocks(c.comment, i.url), kids: [] }))) } };
   },
   async bluesky(i) {
     const [, handle, key] = i.url.match(/profile\/([^/]+)\/post\/(\w+)/), walk = r => ({ by: r.post.author.displayName || r.post.author.handle, at: Date.parse(r.post.indexedAt), pop: r.post.likeCount, body: [{ t: 'p', runs: [{ s: r.post.record.text }] }], kids: (r.replies ?? []).filter(x => x.post).map(walk) });
@@ -152,6 +166,19 @@ const open = {
     return { body: blocks(p.body_html ?? p.truncated_body_text ?? '', i.url), by: p.publishedBylines?.map(b => b.name).join(', '), note: p.audience === 'only_paid' ? 'This post is for paying subscribers, so this may be only the start of it.' : null, talk: { where: 'Substack', talk: `${i.url}/comments`, list: (said?.comments ?? []).map(walk) } };
   },
 };
+/** A page's text. When there is none, say why, and show the picture and summary it offers instead. */
+async function story(url) {
+  const host = new URL(url).hostname.replace(/^www\./, '');
+  let timer;
+  try {
+    if (!isPublic(url)) throw new Error('Not a public address');
+    const html = await Promise.race([get(url), new Promise((_, no) => { timer = setTimeout(no, 10e3, new Error('slow')); })]), body = article(html, url);
+    if (body.length) return { body };
+    const { img, desc } = card(html, url);
+    return { body: [img && { t: 'img', src: img }, desc && { t: 'p', runs: [{ s: desc }] }].filter(Boolean), note: `${host} only shows the rest in a browser.` };
+  } catch (e) { return { body: [], why: e.message, note: /HTTP 4(0[123]|29|51)/.test(e.message) ? `${host} turns apps away.` : /HTTP 4(04|10)/.test(e.message) ? 'This page is gone.' : `${host} isn’t answering right now.` }; }
+  finally { clearTimeout(timer); }
+}
 async function page(url) { if (!isPublic(url)) throw new Error('Not a public address'); return article(await get(url), url); }
 
 function wayTo(i) {
@@ -177,8 +204,9 @@ export async function read(i, feed) {
     const theirs = size(body) > 700 ? [] : await page(i.url).catch(() => []);
     if (body.length) r = { body: size(theirs) > 2 * size(body) + 300 ? theirs : body };
   }
-  if (!r && !['x', 'podcast', 'arena', 'bluesky', 'toot', 'stack'].includes(i.kind === 'podcast' ? 'podcast' : i.platform)) r = { body: await page(i.url).catch(e => { why = e.message; return []; }) };
-  r ??= { body: [] };
+  if (!r && !['x', 'podcast', 'arena', 'bluesky', 'toot', 'stack', 'claude'].includes(i.kind === 'podcast' ? 'podcast' : i.platform)) r = await story(i.url);
+  r ??= { body: [], ...(i.platform === 'claude' && { note: 'Claude only runs these on its own site.' }) };
+  why ||= r.why ?? '';
   if (!r.talk?.list.length) r.talk = await other ?? r.talk;
   if (r.talk) r.talk = { ...r.talk, list: capped(r.talk.list) };
   const made = { ...r, at: Date.now(), short: !r.abstract && size(r.body) < 500, why };

@@ -82,7 +82,7 @@ X charges programs to read lists, so an X list has to be read in your own browse
 
 Every post you follow links to other things. My Algo reads those links as recommendations, so an essay two of your favorite writers both linked to rises. A few random picks cover what your sources would never mention.
 
-Video summaries are optional. YouTube doesn't give transcripts to other apps, but Google's Gemini may watch public videos. Create a free key at aistudio.google.com/apikey and save it in `data/gemini-key.txt` (never in a chat), and each video you open gets a short summary with times you can press. Google then sees which videos you open, and on the free plan may use that to improve its products. Without the file, nothing is sent.
+Video summaries are optional. YouTube doesn't give transcripts to other apps, but Google's Gemini may watch public videos. Create a free key at aistudio.google.com/apikey and save it in `data/gemini-key.txt` (never in a chat), and each video or podcast episode you open gets a short summary with times you can press. Google then sees which ones you open (a podcast's recording is sent to it and deleted afterwards), and on the free plan may use that to improve its products. Without the file, nothing is sent.
 
 It learns only from your votes (Like, Dislike, Uplifting, Draining), never from clicks or watch time. It does remember which cards it has shown you, only so that For you is new each time you load it. Those are listed under Sources, Shown before. Your data stays in `data/`, which Git ignores. Pictures, videos and X posts load from the sites that host them, so those sites can see that you looked. When you open an article, its address is looked up on Hacker News to find a discussion.
 

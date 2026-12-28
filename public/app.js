@@ -51,6 +51,7 @@ function cast(box, i, value) {
 }
 
 const on = {
+  follow: i => { const s = followed(i); return s && followButton(s); },
   play(i) { location.hash = `watch/${videoId(i)}`; },
   read(i) { location.hash = wayIn(i); },
   /** Get the page's own picture and redraw the card with it. */
@@ -209,7 +210,7 @@ const MEDIUMS = {
 };
 const mediumOf = s => Object.keys(MEDIUMS).find(m => MEDIUMS[m].groups.includes(s.group)) ?? 'read';
 const EVERY = { day: 'Every morning', week: 'Every week', once: 'Once' };
-const FILLED = ['xlist'];
+const FILLED = ['xlist', 'explore'];
 const count = s => s.error && !s.count ? 'Not answering' : s.count ? plural(s.count, 'thing') : 'Nothing yet';
 
 const FEW = 12, QUIET = 120 * 864e5;
@@ -339,19 +340,40 @@ async function drawRead(url) {
   const mine = ++run; done = true;
   root.className = 'theater'; root.replaceChildren(...ghosts(1));
   await flush();
-  const r = await api('read', { url }), i = r.item;
-  if (mine !== run) return;
+  // Show the headline at once, and the story when it arrives.
+  const full = api('read', { url }), first = await Promise.race([full, api('read', { url, quick: true })]);
+  if (mine !== run) return full.catch(() => {});
+  const waits = first.quick && !POSTS.includes(formatOf(first.item));
+  if (waits) showRead(first, mine);
+  const r = await full;
+  if (mine === run) showRead(r, mine);
+}
+const POSTS = ['x', 'bluesky', 'toot', 'arena', 'podcast'];
+function showRead(r, mine) {
+  const i = r.item;
   const host = hostOf(i), format = formatOf(i), n = r.talk?.list.length, count = l => l.reduce((t, c) => t + 1 + count(c.kids), 0);
-  const isPost = ['x', 'bluesky', 'toot', 'arena', 'podcast'].includes(format);
+  const isPost = POSTS.includes(format);
   const card = el('article', { className: 'item opened' }, el('div', { className: `card f-${format}` }, drawing(i, on).filter(Boolean),
     r.body.length > 0 && el('div', { className: 'body' }, drawBlocks(r.body)),
-    (r.note || r.short && !isPost) && el('p', { className: 'note' }, r.note ?? (r.body.length || i.desc ? `This is all ${host} gives out.` : `${host} doesn’t let other apps show this.`), ' ', outside(r.pdf ?? i.url, r.pdf ? 'Open the PDF' : `Open on ${host}`)),
+    r.quick ? el('p', { className: 'note', role: 'status' }, 'Loading the rest…') : (r.note || r.short && !isPost) && el('p', { className: 'note' }, r.note ?? (r.body.length || i.desc ? `This is all ${host} gives out.` : `${host} doesn’t let other apps show this.`), ' ', outside(r.pdf ?? i.url, r.pdf ? 'Open the PDF' : `Open on ${host}`)),
     actions(i, on, { hide: false })));
   card.dataset.url = i.url;
   // Here the title leads out to the real page.
   for (const a of card.querySelectorAll('a')) if (a.getAttribute('href') === wayIn(i)) Object.assign(a, { href: i.url, target: '_blank', rel: 'noopener' });
   if (r.body.length && !r.abstract) { card.querySelector('.sum')?.remove(); if (r.body.some(b => b.t === 'img')) card.querySelector('.card > .photo')?.remove(); }
-  card.querySelector('.xpost')?.load();
+  const post = card.querySelector('.xpost');
+  if (post && i.thread) {
+    // The whole conversation, in order, with this post in its place.
+    const all = i.thread.map(t => t.url === i.url ? post : drawing({ ...t, kind: 'post', platform: 'x' }, on)[0]);
+    const box = el('div', { className: 'thread' }); post.replaceWith(box); box.append(...all); post.classList.add('here');
+    i.thread.forEach((t, n) => { for (const a of all[n].querySelectorAll('a')) Object.assign(a, { href: t.url, target: '_blank', rel: 'noopener' }); });
+    for (const p of all) p.load(true);
+  } else post?.load();
+  const sound = i.kind === 'podcast' && i.audio && el('audio', { controls: true, preload: 'none', src: i.audio });
+  if (sound) card.querySelector('.listen')?.replaceWith(sound);
+  if (sound) inShort({ url: i.url }, { still: () => mine === run && card.isConnected, place: b => card.querySelector('.acts').before(b),
+    jump: at => { sound.currentTime = at; sound.play(); card.scrollIntoView({ block: 'start', behavior: 'smooth' }); },
+    wait: 'Listening to the episode. This takes about a minute the first time.', note: 'Written by Google’s Gemini from the recording. It can get things wrong, and times can be off by a minute or so when a show swaps its ads.' });
   root.replaceChildren(
     el('div', {}, card, r.talk && el('section', { className: `talk t-${format}` },
       el('header', {}, el('h2', {}, n ? `${plural(count(r.talk.list), r.talk.called ?? 'comment')} on ${r.talk.where}` : `No replies on ${r.talk.where} yet`), outside(r.talk.talk, icon('reply'), 'Add yours')), r.talk.list.map(said))),
@@ -364,24 +386,23 @@ async function drawRead(url) {
 const player = { id: null, seen: [], next: [], timer: null };
 const auto = () => prefs.get('autoplay', true);
 const clock = s => `${s >= 3600 ? `${Math.floor(s / 3600)}:` : ''}${String(Math.floor(s / 60) % 60).padStart(s >= 3600 ? 2 : 1, '0')}:${String(s % 60).padStart(2, '0')}`;
-/** What the video says, under the video. Pressing a time jumps there. */
-async function inShort(id, frame, above) {
-  const box = el('section', { className: 'short', 'aria-live': 'polite' }), still = () => player.id === id && state.view === 'watch' && above.isConnected;
+/** What a video or an episode says, in a few lines. what: { id } or { url }. Pressing a time jumps there. */
+async function inShort(what, { still, jump, place, note, wait }) {
+  const box = el('section', { className: 'short', 'aria-live': 'polite' });
   // Passing through quickly shouldn't use up the day's free summaries.
   await new Promise(r => setTimeout(r, 2000));
   if (!still()) return;
-  const slow = setTimeout(() => { box.replaceChildren(el('h2', {}, 'In short'), el('p', { className: 'fine' }, 'Reading the video. This takes 10 to 30 seconds the first time, or a minute for a very long one.')); above.before(box); }, 400);
-  const jump = at => { for (const [func, args] of [['seekTo', [at, true]], ['playVideo', []]]) frame.contentWindow?.postMessage(JSON.stringify({ event: 'command', func, args }), 'https://www.youtube-nocookie.com'); scrollTo({ top: 0, behavior: 'smooth' }); };
+  const slow = setTimeout(() => { box.replaceChildren(el('h2', {}, 'In short'), el('p', { className: 'fine' }, wait)); place(box); }, 400);
   try {
-    const s = await api('summary', { id }); clearTimeout(slow);
+    const s = await api('summary', what); clearTimeout(slow);
     if (!still() || s.off) return box.remove();
     box.replaceChildren(el('h2', {}, 'In short'), el('p', {}, s.gist),
       s.points.length > 0 && el('ol', {}, s.points.map(p => el('li', {}, p.at !== null && el('button', { title: 'Jump to this part', onclick: () => jump(p.at) }, clock(p.at)), el('span', {}, p.text)))),
-      el('p', { className: 'fine' }, 'Written by Google’s Gemini from the video. It can get things wrong.'));
-    above.before(box);
+      el('p', { className: 'fine' }, note));
+    place(box);
   } catch (e) {
     clearTimeout(slow); if (!still()) return;
-    box.replaceChildren(el('h2', {}, 'In short'), el('p', { className: 'fine' }, `No summary: ${e.message} `, el('button', { onclick: () => { box.remove(); inShort(id, frame, above); } }, 'Try again'))); above.before(box);
+    box.replaceChildren(el('h2', {}, 'In short'), el('p', { className: 'fine' }, `No summary: ${e.message} `, el('button', { onclick: () => { box.remove(); inShort(what, { still, jump, place, note, wait }); } }, 'Try again'))); place(box);
   }
 }
 async function drawWatch(id) {
@@ -408,7 +429,10 @@ async function drawWatch(id) {
       el('p', { className: 'about' }, i.found && i.desc ? `${i.linkedBy[0]} shared this: “${i.desc}”` : i.desc || '', ' ', el('a', { href: i.url, target: '_blank', rel: 'noopener' }, 'Open on YouTube'))));
     card.dataset.url = i.url;
     info.replaceChildren(card); paint(i.url);
-    inShort(id, frame, card.querySelector('.about'));
+    const above = card.querySelector('.about');
+    inShort({ id }, { still: () => player.id === id && state.view === 'watch' && above.isConnected, place: b => above.before(b),
+      jump: at => { for (const [func, args] of [['seekTo', [at, true]], ['playVideo', []]]) frame.contentWindow?.postMessage(JSON.stringify({ event: 'command', func, args }), 'https://www.youtube-nocookie.com'); scrollTo({ top: 0, behavior: 'smooth' }); },
+      wait: 'Reading the video. This takes 10 to 30 seconds the first time, or a minute for a very long one.', note: 'Written by Google’s Gemini from the video. It can get things wrong.' });
     next.replaceChildren(
       el('div', { className: 'nexthead' }, el('h2', {}, 'Up next'), el('label', {}, 'Autoplay', el('input', { type: 'checkbox', role: 'switch', checked: auto(), onchange: e => prefs.set('autoplay', e.target.checked) }))),
       ...r.next.map(v => mini(v)));

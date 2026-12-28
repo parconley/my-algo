@@ -13,7 +13,7 @@ npm run sources -- add <type> <query>             for example: add podcast "Conv
 npm run sources -- add claude-report "<name>" "<question>" [day|week|once]
 npm run sources -- add claude-person "<name>" "<who they are>" [day|week|once]
 npm run sources -- add claude-finds "<name>" "<what to look for>" [day|week|once]
-npm run sources -- fill <id> <file.json>          add posts read in your browser (type xlist)
+npm run sources -- fill <id> <file.json>          add what was read in your browser (xlist, explore)
 npm run sources -- remove <id>
 npm run sources -- import <file>                  an OPML file, or subscriptions.csv from Google Takeout`;
 
@@ -45,7 +45,7 @@ try {
     if (made) { await save(); console.log(`Added ${made.id}`); } else console.log('Already there.');
   } else if (cmd === 'fill') {
     const s = sources.find(s => s.id === rest[0]), shape = TYPES[s?.type]?.shape;
-    if (!shape) throw new Error('No xlist source has that id');
+    if (!shape) throw new Error('No source with that id takes a file');
     let got = JSON.parse(await read(rest[1])).map(shape).filter(i => i && Number.isFinite(i.date)).map(i => ({ ...i, linkedBy: [], src: [s.id] }));
     // Posts that came as ids only: X's embed service knows what they say.
     const bare = got.filter(i => !i.named), dates = new Map(got.map(i => [i.url, i.date]));

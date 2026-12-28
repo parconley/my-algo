@@ -8,7 +8,7 @@ export function formatOf(i) {
   if (i.kind === 'report' || i.kind === 'podcast') return i.kind;
   const host = hostOf(i);
   if (videoId(i)) return 'youtube';
-  if (['x', 'bluesky', 'toot', 'stack', 'arena'].includes(i.platform)) return i.platform;
+  if (['x', 'bluesky', 'toot', 'stack', 'arena', 'claude'].includes(i.platform)) return i.platform;
   if (i.kind === 'paper') return host === 'arxiv.org' ? 'arxiv' : 'journal';
   if (i.platform === 'hn' || i.platform === 'lobsters') return i.platform;
   if (host === 'github.com' && /^\/[^/]+\/[^/]+$/.test(new URL(i.url).pathname)) return 'github';
@@ -108,8 +108,10 @@ const formats = {
       el('div', { className: 'who' }, el('b', {}, i.source), el('span', {}, `@${i.handle}`), el('span', {}, '·'), link(i, '', new Date(i.date).toLocaleDateString('en', { month: 'short', day: 'numeric', timeZone: 'UTC' }))),
       el('p', { className: 'say' }, i.title || 'A picture')), icon('x'));
     const tweet = el('div', { className: 'xpost' }, body);
-    tweet.load = () => {
-      const frame = el('iframe', { src: `https://platform.twitter.com/embed/Tweet.html?dnt=true&theme=light&hideThread=true&id=${id}`, title: `Post by ${i.source}`, scrolling: 'no', allow: 'fullscreen', referrerPolicy: 'strict-origin-when-cross-origin' });
+    // alone: just this post. Otherwise X also shows the post it answers.
+    tweet.load = alone => {
+      if (tweet.querySelector('iframe')) return;
+      const frame = el('iframe', { src: `https://platform.twitter.com/embed/Tweet.html?dnt=true&theme=light&hideThread=${Boolean(alone)}&id=${id}`, title: `Post by ${i.source}`, scrolling: 'no', allow: 'fullscreen', referrerPolicy: 'strict-origin-when-cross-origin' });
       embeds.set(frame, tweet); tweet.append(frame);
     };
     if (prefs.get('tweets', true)) nearby.observe(tweet);
@@ -146,6 +148,8 @@ const formats = {
 
   mastodon: i => [link(i, 'preview', i.img && el('img', { src: i.img, alt: '', loading: 'lazy', referrerPolicy: 'no-referrer' }), el('span', { className: 'meta' }, i.source), el('b', { className: 'name' }, i.title), i.desc && el('span', { className: 'sum' }, i.desc)),
     el('div', { className: 'meta' }, `${plural(i.pop, 'person', 'people')} on Mastodon shared this`)],
+
+  claude: i => [photo(i), link(i, 'name', i.title), summary(i), el('div', { className: 'meta' }, [i.by && `by ${i.by}`, 'made with Claude', when(i)].filter(Boolean).join(' · '))],
 
   web: i => [photo(i), el('div', { className: 'clip' }, el('div', { className: 'site' }, avatar(i), i.found ? hostOf(i) : i.source), link(i, 'name', i.title), summary(i), el('div', { className: 'meta' }, when(i)))],
 };
@@ -191,6 +195,7 @@ export function actions(i, on, { hide = true, share = true } = {}) {
     el('div', { className: 'votes feel' }, vote('up2', 'Uplifting: it left you calmer, or it was beautiful. Click twice for much more.', 'Uplifting', () => on.feel(i, 1)), vote('down2', 'Draining: it left you worse off, even if it was interesting. Click twice for much less.', 'Draining', () => on.feel(i, -1))),
     talkAt && el('a', { className: 'act join', href: talkAt, target: '_blank', rel: 'noopener', title: `Join the conversation on ${new URL(talkAt).hostname.replace(/^www\./, '')}` }, icon('reply'), el('span', {}, 'Join in')),
     vote('save', 'Save it', 'Save', () => on.keep(i)), share && act('share', 'Copy the link', 'Share', () => on.share(i)),
+    (hide || !videoId(i)) && on.follow?.(i),
     hide && act('hide', 'Hide it without teaching your feed anything', 'Hide', () => on.hide(i)));
 }
 /** Just the drawing, for the page where one thing is open. */
