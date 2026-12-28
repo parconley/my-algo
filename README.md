@@ -4,7 +4,7 @@ A feed you own. It blends videos, podcasts, papers, blogs and social posts, rank
 
 It has three sections:
 
-- **For you.** One feed. Everything keeps the look of the site it came from, and opens inside the app with its full text and the comments about it. Like and Dislike teach it.
+- **For you.** One feed. Everything keeps the look of the site it came from, and opens inside the app with its full text and the comments about it. Like and Dislike teach it, and clicking twice makes a vote count three times.
 - **Sources.** Everything the feed draws from.
 - **Algo.** How it decides, as an essay you can play with. The toys run the real ranking code on your own feed.
 

@@ -184,7 +184,7 @@ export function actions(i, on, { hide = true, share = true } = {}) {
   const act = (name, label, text, onclick, pic = name) => el('button', { className: `act ${name}`, title: label, 'aria-label': text, onclick }, icon(pic), el('span', {}, text));
   const vote = (...a) => { const b = act(...a); b.setAttribute('aria-pressed', 'false'); return b; };
   return el('div', { className: 'acts' },
-    el('div', { className: 'votes' }, vote('like', `More like this.${there}`, 'Like', () => on.vote(i, 1)), vote('no', `Less like this.${there}`, 'Dislike', () => on.vote(i, -1))),
+    el('div', { className: 'votes' }, vote('like', `More like this. Click twice for much more.${there}`, 'Like', () => on.vote(i, 1)), vote('no', `Less like this. Click twice for much less.${there}`, 'Dislike', () => on.vote(i, -1))),
     talkAt && el('a', { className: 'act join', href: talkAt, target: '_blank', rel: 'noopener', title: `Join the conversation on ${new URL(talkAt).hostname.replace(/^www\./, '')}` }, icon('reply'), el('span', {}, 'Join in')),
     vote('save', 'Save it', 'Save', () => on.keep(i)), share && act('share', 'Copy the link', 'Share', () => on.share(i)),
     hide && act('hide', 'Hide it without teaching your feed anything', 'Hide', () => on.hide(i)));

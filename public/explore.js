@@ -104,7 +104,7 @@ export function drawAlgo(root, { ages, kinds, items, you, recipe, sources, chang
     deck.sort(() => rand() - 0.5);
     let at = 0, votes = [], hits = [];
     const box = el('div', {});
-    const vote = y => { const n = deck[at], g = guess(n); if (g) hits.push((g > 0) === (y === 1)); votes.push({ v: data.vectors[n], source: items[n].source, title: items[n].title, y }); at++; draw(); };
+    const vote = (y, weight = 1) => { const n = deck[at], g = guess(n); if (g) hits.push((g > 0) === (y === 1)); votes.push({ v: data.vectors[n], source: items[n].source, title: items[n].title, y, weight }); at++; draw(); };
     const model = () => votes.length ? learn('regression', votes) : null;
     const guess = n => model()?.(data.vectors[n], items[n].source).value ?? 0;
     const draw = () => {
@@ -113,7 +113,7 @@ export function drawAlgo(root, { ages, kinds, items, you, recipe, sources, chang
       box.replaceChildren(
         at < deck.length ? el('div', { className: 'quiz' }, el('p', { className: 'title' }, items[deck[at]].title), el('p', { className: 'fine' }, items[deck[at]].source),
           el('p', {}, !votes.length ? 'It knows nothing about you yet.' : Math.abs(g) < 0.03 ? 'Its guess: no idea.' : `Its guess: ${Math.round((g + 1) * 50)}% likely you’ll like it.`),
-          el('div', { className: 'row' }, btn('Like', () => vote(1), 'yes'), btn('Dislike', () => vote(0), 'nope')))
+          el('div', { className: 'row' }, btn('Like', () => vote(1), 'yes'), btn('Strong like', () => vote(1, 3), 'yes'), btn('Dislike', () => vote(0), 'nope')))
           : el('div', { className: 'quiz' }, el('p', { className: 'title' }, `It guessed ${hits.filter(Boolean).length} of ${hits.length} right.`), p('A coin would get about half.'), el('div', { className: 'row' }, btn('Start over', () => { at = 0; votes = []; hits = []; draw(); }))),
         show.length > 0 && el('h3', {}, `What it believes after ${plural(votes.length, 'vote')}`),
         show.length > 0 && bars(show.map(([k, value]) => ({ name: k.startsWith('from:') ? `Source: ${k.slice(5)}` : k, value }))));
@@ -124,6 +124,7 @@ export function drawAlgo(root, { ages, kinds, items, you, recipe, sources, chang
       p('Machine learning sounds grand. Here it is. Pretend to be someone, say a person who only likes papers about brains, and vote as they would. Watch its beliefs form.'),
       toy(box, el('p', { className: 'fine' }, 'Practice only. These votes don’t touch your feed.')),
       p('After each vote it asks: how wrong was my guess? Then it nudges the weight of every word in that title a little in the right direction. Guess, compare, nudge. A giant network does the same with billions of weights.'),
+      p('A strong like, one you click twice, nudges three times as hard. Try one and watch the bars jump. If everything is a strong like, nothing stands out, so save it for the things you’d hate to have missed.'),
       p(real ? `Your real feed has learned from ${plural(real, 'vote')} so far.` : 'Your real feed has no votes yet, so for now it runs on the settings below. Every Like changes that.'));
   }
 

@@ -1,5 +1,5 @@
 // The page. It shows things and saves your choices. Ranking lives in algo.js, card designs in cards.js.
-import { PRESETS, cleanRecipe } from './algo.js';
+import { PRESETS, cleanRecipe, STRONG } from './algo.js';
 import { el, icon, plural, age, when, short, scene, hostOf } from './ui.js';
 import { drawCard, drawing, formatOf, wayIn, actions, avatar, videoId, preview, prefs } from './cards.js';
 import { drawAlgo } from './explore.js';
@@ -48,22 +48,18 @@ const on = {
     card.querySelector('.card').replaceChildren(...drawing(i, on).filter(Boolean), actions(i, on)); paint(i.url);
   },
   vote(i, value) {
-    const { votes } = state.you, before = votes[i.url], again = before?.value === value;
+    // One click votes, a second makes it strong, a third takes it back.
+    const { votes } = state.you, before = votes[i.url], same = before?.value === value, strong = same && !before.strong, gone = same && !strong;
     const { savedAt, ...item } = i;
-    if (again) delete votes[i.url]; else votes[i.url] = { value, title: i.title, source: i.source, at: Date.now(), item };
+    if (gone) delete votes[i.url]; else votes[i.url] = { value, ...(strong ? { strong } : {}), title: i.title, source: i.source, at: Date.now(), item };
     save(); paint(i.url);
-    const tweet = i.platform === 'x' && i.url.split('/').pop();
-    if (again) { toast(value > 0 ? 'Like removed.' : 'Dislike removed.'); if (ranked()) redeal(); return; }
-    if (value > 0) {
-      const onX = tweet && el('a', { href: `https://x.com/intent/like?tweet_id=${tweet}`, target: '_blank', rel: 'noopener' }, 'Like it on X too');
-      toast(ranked() ? 'Liked. More like this coming up.' : 'Liked.', onX);
-      if (ranked()) redeal(i.url);
-    } else {
-      // The card stays where it is. Only what comes after it changes.
-      const s = followed(i);
-      toast('Disliked. You’ll see less like this.', s && followButton(s, true));
-      if (ranked()) redeal();
-    }
+    const word = value > 0 ? 'like' : 'dislike', tweet = i.platform === 'x' && i.url.split('/').pop();
+    if (gone) toast(value > 0 ? 'Like removed.' : 'Dislike removed.');
+    else if (strong) toast(`Strong ${word}. It counts as ${STRONG}.`);
+    else if (value > 0) toast('Liked. Click again for a strong like.', tweet && el('a', { href: `https://x.com/intent/like?tweet_id=${tweet}`, target: '_blank', rel: 'noopener' }, 'Like it on X too'));
+    else { const s = followed(i); toast('Disliked. Click again for a strong dislike.', s && followButton(s, true)); }
+    // The card stays where it is. Only what comes after it changes.
+    if (ranked()) redeal(value > 0 && !gone ? i.url : undefined);
   },
   keep(i) {
     const { saved } = state.you;
@@ -114,10 +110,16 @@ function fold(card, text, undo, i) {
 }
 /** Show what you've said about an item, everywhere it appears. */
 function paint(url) {
-  const v = state.you.votes[url]?.value;
+  const { value: v, strong = false } = state.you.votes[url] ?? {};
   for (const card of document.querySelectorAll('.item')) if (card.dataset.url === url) {
     const set = (sel, yes) => { const b = card.querySelector(sel); if (!b) return; if (yes && b.getAttribute('aria-pressed') === 'false') { b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); } b.setAttribute('aria-pressed', String(yes)); };
-    set('.act.like', v === 1); set('.act.no', v === -1); set('.act.save', Boolean(state.you.saved[url]));
+    set('.act.like', v === 1); set('.act.no', v === -1);
+    for (const [sel, sign, word] of [['.act.like', 1, 'like'], ['.act.no', -1, 'dislike']]) {
+      const b = card.querySelector(sel), on = strong && v === sign; if (!b) continue;
+      const text = on ? `Strong ${word}` : word[0].toUpperCase() + word.slice(1);
+      if (on && !b.classList.contains('strong')) { b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); }
+      b.classList.toggle('strong', on); b.setAttribute('aria-label', text); b.querySelector('span').textContent = text;
+    } set('.act.save', Boolean(state.you.saved[url]));
   }
 }
 

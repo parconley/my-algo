@@ -22,7 +22,7 @@ const today = () => new Date().toLocaleDateString('en-CA'); // 2026-12-27, in lo
 /** What Claude is told about you. Only this leaves your data folder. */
 export function interests(you, sources) {
   const votes = Object.values(you.votes ?? {}).sort((a, b) => b.at - a.at);
-  const say = v => `- ${v.title} (${v.source})`;
+  const say = v => `- ${v.title} (${v.source})${v.strong ? ' [strongly]' : ''}`;
   const part = (name, lines) => lines.length ? `${name}\n${lines.join('\n')}\n` : '';
   const groups = Object.groupBy(sources.filter(s => !isClaude(s) && s.type !== 'news'), s => TYPES[s.type]?.name ?? s.type);
   return [

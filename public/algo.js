@@ -111,6 +111,9 @@ export const LEARNERS = {
 
 const sigmoid = z => 1 / (1 + Math.exp(-z));
 
+/** A strong vote counts as much as this many plain ones. */
+export const STRONG = 3;
+
 /** examples: [{ v: vector, source, y: 1 | 0, weight }] -> function(vector, source) -> { value: -1..1, because: [[word, amount]] } */
 export function learn(kind, examples) {
   const liked = examples.filter(e => e.y === 1 && !e.guess), disliked = examples.filter(e => e.y === 0 && !e.guess);
@@ -118,14 +121,17 @@ export function learn(kind, examples) {
 
   if (kind === 'neighbors') return v => {
     const near = [...liked, ...disliked].map(e => [similarity(v, e.v), e]).filter(([s]) => s > 0.03).sort((a, b) => b[0] - a[0]).slice(0, 3);
-    const total = near.reduce((s, [x]) => s + x, 0);
-    const value = total ? near.reduce((s, [x, e]) => s + x * (e.y ? 1 : -1), 0) / total * Math.min(1, near[0][0] * 3) : 0;
+    const total = near.reduce((s, [x, e]) => s + x * (e.weight ?? 1), 0);
+    const value = total ? near.reduce((s, [x, e]) => s + x * (e.weight ?? 1) * (e.y ? 1 : -1), 0) / total * Math.min(1, near[0][0] * 3) : 0;
     return { value, because: near.map(([s, e]) => [e.title, s * (e.y ? 1 : -1), 'vote']) };
   };
 
   if (kind === 'average') {
     const mean = new Map();
-    for (const [group, sign] of [[liked, 1], [disliked, -1]]) for (const e of group) for (const [w, x] of e.v) mean.set(w, (mean.get(w) ?? 0) + sign * x / group.length);
+    for (const [group, sign] of [[liked, 1], [disliked, -1]]) {
+      const all = group.reduce((s, e) => s + (e.weight ?? 1), 0);
+      for (const e of group) for (const [w, x] of e.v) mean.set(w, (mean.get(w) ?? 0) + sign * x * (e.weight ?? 1) / all);
+    }
     return v => explain(v, mean, s => Math.tanh(s * 3));
   }
 
@@ -162,7 +168,7 @@ export function trainingSet(data, votes) {
   for (const [url, vote] of Object.entries(votes)) {
     const i = data.index.get(url);
     const v = i !== undefined ? data.vectors[i] : normalize(new Map(words(vote.title ?? '').map(w => [w, 1])));
-    examples.push({ v, title: vote.title, source: vote.source, y: vote.value > 0 ? 1 : 0 });
+    examples.push({ v, title: vote.title, source: vote.source, y: vote.value > 0 ? 1 : 0, ...(vote.strong ? { weight: STRONG } : {}) });
   }
   const liked = examples.filter(e => e.y).length, disliked = examples.length - liked;
   const rand = seeded('negatives');

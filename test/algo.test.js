@@ -153,3 +153,13 @@ test('imports OPML and Takeout', () => {
   assert.deepEqual(parseTakeout('Channel Id,Channel Url,Channel Title\r\nUCYO_jab_esuFRV4b17AJtAw,http://www.youtube.com/channel/UCYO_jab_esuFRV4b17AJtAw,"Maths, fun"\r\n').map(f => f.title), ['Maths, fun']);
   assert.equal(plain('<script>x</script>a &#8217; b'), 'a ’ b');
 });
+
+test('a strong vote teaches more than a plain one, whichever way it learns', async () => {
+  const { learn, prepare, trainingSet } = await import('../public/algo.js');
+  const item = (n, title) => ({ url: `https://a.test/${n}`, title, desc: '', source: `S${n}`, kind: 'article', date: Date.now(), linkedBy: [] });
+  const items = [item(1, 'jhana meditation retreat'), item(2, 'meditation politics quarrel'), item(3, 'meditation'), item(4, 'football scores tonight'), item(5, 'garden soil compost')];
+  const data = prepare(items);
+  const guess = (kind, strong, other = -1, n = 1) => learn(kind, trainingSet(data, { [items[0].url]: { value: 1, strong, title: items[0].title, source: 'S1' }, [items[n].url]: { value: other, title: items[n].title, source: 'other' } }))(data.vectors[2], 'S3').value;
+  for (const kind of ['regression', 'neighbors']) assert.ok(guess(kind, true) > guess(kind, false), kind);
+  assert.ok(guess('average', true, 1, 3) > guess('average', false, 1, 3), 'average');
+});
