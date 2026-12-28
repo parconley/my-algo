@@ -14,18 +14,15 @@
 .photo img { display: block; width: 100%; max-height: 420px; object-fit: cover; }
 .sum { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 
-.acts { display: flex; align-items: center; gap: 6px; margin-top: 12px; }
-.votes { display: flex; background: #f2f2f2; border-radius: 19px; margin-right: 4px; }
-.votes .act { padding: 0 14px; height: 38px; border-radius: 19px; font-weight: 600; color: #222; }
-.votes .act + .act { border-left: 0; position: relative; }
-.votes .act + .act::before { content: ""; position: absolute; left: 0; top: 9px; bottom: 9px; width: 1px; background: #ccc; }
-.votes .act:hover { background: #e4e4e4; }
+/* One quiet row of icons. Color appears only once you've used a button; a strong vote fills its circle. */
+.acts { display: flex; align-items: center; gap: 4px; margin-top: 8px; }
+.votes { display: flex; gap: 4px; }
+.acts .act { width: 36px; height: 36px; min-height: 0; padding: 0; justify-content: center; border-radius: 50%; color: #767676; }
+.acts .act span { display: none; }
+.acts .act:hover { background: #eef1ef; color: #222; }
+.acts .act.hide { margin-left: auto; }
 .votes .like[aria-pressed=true] { color: #2f6b57; } .votes .no[aria-pressed=true] { color: #b4553f; }
-.votes .act.strong { background: #2f6b57; } .votes .no.strong { background: #b4553f; } .votes .act.strong[aria-pressed=true] { color: #fff; }
-.act.strong + .act::before, .act.strong.no::before { display: none; }
-.acts > .act { width: 38px; height: 38px; justify-content: center; border-radius: 50%; }
-.acts > .act:hover { background: #eaefec; }
-.acts > .act span { display: none; }
+.votes .act.strong[aria-pressed=true] { background: #2f6b57; color: #fff; } .votes .no.strong[aria-pressed=true] { background: #b4553f; }
 .act.pop .icon { animation: pop .45s cubic-bezier(.2, 1.8, .4, 1); }
 @keyframes pop { 0% { transform: scale(1); } 35% { transform: scale(1.6) rotate(-14deg); } 100% { transform: none; } }
 .folded { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; background: #f5f5f5; border-radius: 12px; padding: 12px 18px; font-size: 15px; }
@@ -147,10 +144,9 @@
 
 @media (max-width: 760px) {
   .act { min-height: 38px; }
-  .votes .act { padding: 0 11px; }
+  .acts .act { width: 40px; height: 40px; }
 }
 .f-hn .acts, .f-lobsters .acts { margin: 8px 12px 0; font-family: "Segoe UI", sans-serif; }
-.f-hn .votes { background: #e9e9dc; }
 
 /* Reports from Claude */
 .f-report .thumb { position: relative; display: block; width: 100%; aspect-ratio: 16/9; border-radius: 4px; overflow: hidden; }
@@ -190,9 +186,6 @@
 
 .f-toot { border-color: #c8c6dc; border-top: 4px solid #6364ff; }
 .f-web, .f-substack, .f-github, .f-lobsters, .f-arxiv, .f-journal, .f-mastodon { background: #fff; }
-.acts > .act.join { width: auto; padding: 0 14px; border-radius: 19px; background: #f2f2f2; color: #222; font-weight: 600; text-decoration: none; }
-.acts > .act.join span { display: inline; }
-@media (max-width: 760px) { .acts > .act.join span { display: none; } .acts > .act.join { padding: 0 11px; } }
 
 /* In the feed a press opens the post here, so X's own copy only looks. Opened, it's live. */
 .card { cursor: pointer; } .opened .card { cursor: auto; }

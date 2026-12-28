@@ -163,6 +163,7 @@ function because(f) {
   const by = (f.item.linkedBy ?? []).filter(s => s !== f.item.source);
   if (by.length) return `Shared by ${names(by)}, from your sources`;
   const p = (f.parts ?? []).filter(p => p.amount > 0.05 && ['taste', 'topics'].includes(p.id)).sort((a, b) => b.amount - a.amount)[0];
+  if (p?.id === 'taste' && p.note.some(([w, x]) => w === `from:${f.item.source}` && x > 0)) return `Because you liked something else from ${f.item.source}`;
   return p ? note(p, f.item) : null;
 }
 /** Where you add your own words. You join in there, with the account you already have. */
