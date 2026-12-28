@@ -74,7 +74,7 @@ function photo(i, src = i.img) {
   return box;
 }
 /** Linked articles have no summary of their own, so quote the person who linked. */
-const summary = i => i.desc && i.desc !== i.title && el('p', { className: 'sum' }, i.found && i.kind === 'article' ? `${i.linkedBy[0]}: “${i.desc}”` : i.desc);
+const summary = i => i.desc && i.desc !== i.title && el('p', { className: 'sum' }, i.found && i.kind === 'article' ? `${i.linkedBy[0]} wrote: “${i.desc}”` : i.desc);
 const talk = (i, text) => link(i, '', text);
 
 // ---------------------------------------------------------------- formats
@@ -161,7 +161,7 @@ function because(f) {
   if (f.item.pick) return f.item.pick.why;
   if (f.wildcard) return 'Picked at random, in case';
   const by = (f.item.linkedBy ?? []).filter(s => s !== f.item.source);
-  if (by.length) return `${names(by)} linked to this`;
+  if (by.length) return `Shared by ${names(by)}, from your sources`;
   const p = (f.parts ?? []).filter(p => p.amount > 0.05 && ['taste', 'topics'].includes(p.id)).sort((a, b) => b.amount - a.amount)[0];
   return p ? note(p, f.item) : null;
 }

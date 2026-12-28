@@ -20,7 +20,7 @@ export function age(d) {
 }
 /** For things found through a link we often know only when it was linked, not when it was made. */
 export const linkDated = i => i.found && !i.dated;
-export const when = i => i.undated ? '' : (linkDated(i) ? 'linked ' : '') + age(i.date);
+export const when = i => i.undated ? '' : (linkDated(i) ? 'shared ' : '') + age(i.date);
 
 const NS = 'http://www.w3.org/2000/svg';
 const ICONS = {

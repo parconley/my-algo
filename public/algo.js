@@ -13,7 +13,7 @@ export const SIGNALS = {
   taste:   { name: 'Your taste',     help: 'Learned only from Like and Dislike. Clicks and watch time are never recorded.' },
   topics:  { name: 'Your topics',    help: 'The title or summary mentions a topic you typed.' },
   claude:  { name: 'Claude’s picks', help: 'Found for you by the daily Claude run.' },
-  trusted: { name: 'Trusted links',  help: 'People you follow linked to it.' },
+  trusted: { name: 'Trusted links',  help: 'People you follow shared a link to it.' },
   small:   { name: 'Rare posters',   help: 'Favors sources that post seldom over ones that post all day.' },
   fresh:   { name: 'Freshness',      help: 'Newer is higher. Fades by half over the time you set.' },
   crowd:   { name: 'Popularity',     help: 'Views, points or likes, compared with others on the same platform.' },

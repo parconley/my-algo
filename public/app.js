@@ -353,7 +353,7 @@ async function drawWatch(id) {
     const card = el('article', { className: 'item' }, el('div', { className: 'card f-youtube' },
       el('h1', {}, i.title),
       el('div', { className: 'channel' }, avatar(i), el('div', {}, el('b', {}, i.source), el('div', { className: 'meta' }, [i.pop !== undefined && `${short(i.pop)} views`, when(i)].filter(Boolean).join(' • '))), followed(i) && followButton(followed(i)), actions(i, on, { hide: false })),
-      el('p', { className: 'about' }, i.found && i.desc ? `${i.linkedBy[0]} linked to this: “${i.desc}”` : i.desc || '', ' ', el('a', { href: i.url, target: '_blank', rel: 'noopener' }, 'Open on YouTube'))));
+      el('p', { className: 'about' }, i.found && i.desc ? `${i.linkedBy[0]} shared this: “${i.desc}”` : i.desc || '', ' ', el('a', { href: i.url, target: '_blank', rel: 'noopener' }, 'Open on YouTube'))));
     card.dataset.url = i.url;
     info.replaceChildren(card); paint(i.url);
     next.replaceChildren(
