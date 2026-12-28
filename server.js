@@ -1,6 +1,6 @@
 // Gathers items, keeps your choices in ./data, serves the page. All ranking happens in public/algo.js.
 import http from 'node:http';
-import { readFile, writeFile, rename, mkdir, stat } from 'node:fs/promises';
+import { readFile, readdir, writeFile, rename, mkdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gather } from './src/gather.js';
@@ -61,6 +61,8 @@ function everything() {
   }
   return pool.items;
 }
+/** When the page's own files last changed, so a page left open knows it is out of date. */
+const version = async () => Math.max(...await Promise.all((await readdir(PUBLIC)).map(async f => (await stat(path.join(PUBLIC, f))).mtimeMs)));
 const changedAt = () => store.at && Math.max(store.at, store.added ?? 0, answers.at);
 /** For each source: how much it gave, when it last had something, and whether it's failing. */
 /** Everyone who posts in your X list, as sources of their own. Someone you unfollow is a blocked name. */
@@ -127,7 +129,7 @@ const list = (v, max = 200) => {
   return v.slice(-max).map(x => String(x).trim().slice(0, 2000)).filter(Boolean);
 };
 const api = {
-  'GET /api/status': () => { lastSeen = Date.now(); return { at: changedAt(), progress, fresh }; },
+  'GET /api/status': async () => { lastSeen = Date.now(); return { at: changedAt(), progress, fresh, version: await version() }; },
   'GET /api/state': () => ({ at: changedAt(), you, total: everything().length, sources: overview() }),
   'GET /api/lab': () => lab(everything(), you),
   'POST /api/feed': b => ({ feed: page({ items: everything(), you, sources: [...sources, ...people()] }, { ...b, size: Math.min(Number(b.size) || 12, 100) }) }),

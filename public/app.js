@@ -8,7 +8,13 @@ const $ = s => document.querySelector(s), root = $('#page');
 const state = { you: null, sources: [], recipe: PRESETS[0], view: 'home', id: '', query: '', shown: new Set(), at: 0, total: 0 };
 
 async function api(path, body) {
-  const res = await fetch(`/api/${path}`, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : undefined);
+  const ask = () => fetch(`/api/${path}`, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : undefined);
+  // The app may be restarting. Give it a moment before giving up.
+  let res; for (let tries = 0; !res; tries++) try { res = await ask(); } catch {
+    if (tries === 20) throw new Error('My Algo isn’t running. Start it again, or ask Claude to.');
+    if (tries === 1) toast('One moment, the app is starting up.');
+    await new Promise(r => setTimeout(r, 1000));
+  }
   const out = await res.json();
   if (!res.ok) throw new Error(out.error);
   return out;
@@ -20,7 +26,7 @@ function flush() {
   if (!unsaved) return saving;
   clearTimeout(saveTimer); unsaved = false;
   const { votes, feel, hidden, blocked, saved } = state.you;
-  return saving = saving.then(() => api('you', { votes, feel, hidden, blocked, saved, current: state.recipe })).catch(e => toast(`Not saved: ${e.message}`));
+  return saving = saving.then(() => api('you', { votes, feel, hidden, blocked, saved, ...(state.tuned ? { current: state.recipe } : {}) })).catch(e => toast(`Not saved: ${e.message}`));
 }
 addEventListener('pagehide', () => { if (unsaved) flush(); });
 
@@ -398,6 +404,8 @@ addEventListener('scroll', () => { if (hasList()) lastScroll = scrollY; }, { pas
 const VIEWS = ['home', 'sources', 'source', 'algo', 'report', 'read', 'watch', 'saved', 'liked', 'uplifting', 'disliked', 'find'];
 
 function route() {
+  // The app was updated while this page was open: load the new page on your next click.
+  if (state.outdated) return flush().then(() => location.reload());
   let [view, id = '', at] = location.hash.slice(1).split('/').map(decodeURIComponent);
   if (!VIEWS.includes(view) || view === 'watch' && !/^[\w-]{11}$/.test(id)) view = 'home';
   const here = `${view}/${id}`;
@@ -428,7 +436,7 @@ async function algo() {
   root.className = 'essay'; root.replaceChildren(...ghosts(2));
   await flush();
   const data = await api('lab');
-  if (mine === run) drawAlgo(root, { ...data, you: state.you, recipe: state.recipe, sources: state.sources, change(r) { state.recipe = r; state.fresh = true; kept = null; save(); } });
+  if (mine === run) drawAlgo(root, { ...data, you: state.you, recipe: state.recipe, sources: state.sources, change(r) { state.recipe = r; state.tuned = true; state.fresh = true; kept = null; save(); } });
 }
 $('#logo').onclick = () => { if (state.view === 'home' && !state.query) { kept = null; startList(); scrollTo(0, 0); } };
 $('#date').textContent = new Date().toLocaleDateString('en', { weekday: 'long', month: 'long', day: 'numeric' });
@@ -439,19 +447,23 @@ async function load() {
   if (!state.you) { state.you = s.you; if (s.you.current) state.recipe = cleanRecipe(s.you.current); }
 }
 /** Once a minute, see whether there is anything new. */
+let statusTimer;
 async function watchStatus() {
+  clearTimeout(statusTimer);
   try {
     const s = await api('status'), first = !state.at;
+    if (s.version !== (state.version ??= s.version)) state.outdated = true;
     if (s.at !== state.at) {
       await load();
       if (first) route();
       else if (state.view === 'sources') drawSources(state.id);
       else if (ranked()) toast('There’s something new.', el('button', { onclick: () => { $('#toast').replaceChildren(); $('#logo').onclick(); } }, 'Show me'));
     }
-    if (s.progress) return setTimeout(watchStatus, 1500);
-  } catch { toast('Can’t reach the app. Is it still running?'); }
+    if (s.progress) statusTimer = setTimeout(watchStatus, 1500);
+  } catch (e) { toast(e.message); }
 }
 setInterval(() => { if (!document.hidden) watchStatus(); }, 60e3);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) watchStatus(); });
 addEventListener('hashchange', route);
 
 try { await load(); route(); watchStatus(); } catch (e) { root.replaceChildren(el('p', { className: 'lede' }, `Could not load: ${e.message}`)); }
