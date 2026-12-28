@@ -363,6 +363,27 @@ async function drawRead(url) {
 
 const player = { id: null, seen: [], next: [], timer: null };
 const auto = () => prefs.get('autoplay', true);
+const clock = s => `${s >= 3600 ? `${Math.floor(s / 3600)}:` : ''}${String(Math.floor(s / 60) % 60).padStart(s >= 3600 ? 2 : 1, '0')}:${String(s % 60).padStart(2, '0')}`;
+/** What the video says, under the video. Pressing a time jumps there. */
+async function inShort(id, frame, above) {
+  const box = el('section', { className: 'short', 'aria-live': 'polite' }), still = () => player.id === id && state.view === 'watch' && above.isConnected;
+  // Passing through quickly shouldn't use up the day's free summaries.
+  await new Promise(r => setTimeout(r, 2000));
+  if (!still()) return;
+  const slow = setTimeout(() => { box.replaceChildren(el('h2', {}, 'In short'), el('p', { className: 'fine' }, 'Reading the video. This takes 10 to 30 seconds the first time, or a minute for a very long one.')); above.before(box); }, 400);
+  const jump = at => { for (const [func, args] of [['seekTo', [at, true]], ['playVideo', []]]) frame.contentWindow?.postMessage(JSON.stringify({ event: 'command', func, args }), 'https://www.youtube-nocookie.com'); scrollTo({ top: 0, behavior: 'smooth' }); };
+  try {
+    const s = await api('summary', { id }); clearTimeout(slow);
+    if (!still() || s.off) return box.remove();
+    box.replaceChildren(el('h2', {}, 'In short'), el('p', {}, s.gist),
+      s.points.length > 0 && el('ol', {}, s.points.map(p => el('li', {}, p.at !== null && el('button', { title: 'Jump to this part', onclick: () => jump(p.at) }, clock(p.at)), el('span', {}, p.text)))),
+      el('p', { className: 'fine' }, 'Written by Google’s Gemini from the video. It can get things wrong.'));
+    above.before(box);
+  } catch (e) {
+    clearTimeout(slow); if (!still()) return;
+    box.replaceChildren(el('h2', {}, 'In short'), el('p', { className: 'fine' }, `No summary: ${e.message} `, el('button', { onclick: () => { box.remove(); inShort(id, frame, above); } }, 'Try again'))); above.before(box);
+  }
+}
 async function drawWatch(id) {
   player.id = id; if (!player.seen.includes(id)) player.seen.push(id);
   const frame = el('iframe', { src: `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`, allow: 'autoplay; encrypted-media; picture-in-picture; fullscreen', allowFullscreen: true, title: 'Video', referrerPolicy: 'strict-origin-when-cross-origin' });
@@ -387,6 +408,7 @@ async function drawWatch(id) {
       el('p', { className: 'about' }, i.found && i.desc ? `${i.linkedBy[0]} shared this: “${i.desc}”` : i.desc || '', ' ', el('a', { href: i.url, target: '_blank', rel: 'noopener' }, 'Open on YouTube'))));
     card.dataset.url = i.url;
     info.replaceChildren(card); paint(i.url);
+    inShort(id, frame, card.querySelector('.about'));
     next.replaceChildren(
       el('div', { className: 'nexthead' }, el('h2', {}, 'Up next'), el('label', {}, 'Autoplay', el('input', { type: 'checkbox', role: 'switch', checked: auto(), onchange: e => prefs.set('autoplay', e.target.checked) }))),
       ...r.next.map(v => mini(v)));

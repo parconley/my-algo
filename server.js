@@ -1,6 +1,7 @@
 // Gathers items, keeps your choices in ./data, serves the page. All ranking happens in public/algo.js.
 import http from 'node:http';
 import { readFile, readdir, writeFile, rename, mkdir, stat } from 'node:fs/promises';
+import { readKey, summarize } from './src/summary.js';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gather } from './src/gather.js';
@@ -46,6 +47,8 @@ async function look() {
 await look();
 /** What For you has already put in front of you, and when. It isn't used to guess your taste, only to not repeat itself. */
 let shown = await load('shown.json', {});
+/** Video summaries, kept so each video is only ever asked about once. */
+const summaries = await load('summaries.json', {}), asking = new Map();
 
 const reportItem = (s, a) => ({ url: `report:${s.id}/${a.at}`, title: a.title, desc: a.dek, kind: 'report', source: s.name, date: a.at, linkedBy: [], src: [s.id], refs: a.refs.length, pick: { at: a.at } });
 /** Everything gathered, plus everything Claude answered. */
@@ -136,6 +139,15 @@ const api = {
   'GET /api/lab': () => lab(everything(), you),
   'POST /api/feed': b => ({ feed: page({ items: everything(), you: { ...you, shown }, sources: [...sources, ...people()] }, { ...b, size: Math.min(Number(b.size) || 12, 100) }) }),
   'POST /api/watch': b => watch({ items: everything(), you: { ...you, shown }, sources }, b),
+  'POST /api/summary': async b => {
+    const id = String(b.id);
+    if (!/^[\w-]{11}$/.test(id)) throw new Error('That is not a video');
+    if (summaries[id]) return summaries[id];
+    const key = await readKey(path.join(DATA, 'gemini-key.txt'));
+    if (!key) return { off: true };
+    if (!asking.has(id)) asking.set(id, summarize(id, key).then(async s => { summaries[id] = s; await save('summaries.json', summaries); return s; }).finally(() => asking.delete(id)));
+    return asking.get(id);
+  },
   'POST /api/shown': async b => {
     for (const u of list(b.urls, 200)) shown[u] = Date.now();
     // Nothing older than a year can be in the feed, so there's no need to remember longer.

@@ -82,6 +82,11 @@ button { cursor: pointer; }
 .info h1 { font: 700 26px/1.25 var(--serif); margin: 18px 0 12px; }
 .channel { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
 .channel .acts { margin: 0 0 0 auto; }
+.short { margin-top: 18px; padding: 16px 0 4px; border-top: 1px solid #dfe4e1; }
+.short h2 { font: 600 20px var(--serif); margin: 0 0 6px; }
+.short p { font: 18px/1.55 var(--serif); margin: 0; } .short p.fine { font: 13px var(--sans); color: var(--soft); margin-top: 10px; }
+.short ol { list-style: none; margin: 12px 0 0; padding: 0; } .short li { display: flex; gap: 12px; padding: 5px 0; font-size: 15px; line-height: 1.5; }
+.short button { flex: none; min-width: 52px; border: 0; background: none; padding: 0; text-align: left; color: var(--pine); font: inherit; font-variant-numeric: tabular-nums; cursor: pointer; } .short button:hover { text-decoration: underline; }
 .info .about { background: var(--wash); border-radius: 6px; padding: 12px 14px; margin-top: 16px; font-size: 15px; }
 .nexthead { display: flex; justify-content: space-between; align-items: baseline; }
 .nexthead label { display: flex; gap: 8px; align-items: center; font-size: 14px; color: var(--soft); }
