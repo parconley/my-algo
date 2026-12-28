@@ -76,7 +76,7 @@ npm run ask                # answer whatever is due
 npm run daily on 08:30     # every morning (Windows; prints a crontab line elsewhere)
 ```
 
-X charges programs to read lists, so an X list has to be read in your own browser and handed over with `npm run sources -- fill`. Reddit refused anonymous requests when tested in December 2026, so it isn't included.
+X charges programs to read lists, so an X list has to be read in your own browser and handed over with `npm run sources -- fill`. Reddit ended its feeds in November 2026 and no longer gives out new keys, so subreddits can’t be followed here.
 
 ## Discovery without anyone's private data
 
