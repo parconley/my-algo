@@ -147,15 +147,24 @@ const ask = async extra => { await flush(); return api('feed', { view: state.vie
 const ghosts = n => Array.from({ length: n }, () => el('div', { className: 'ghost', 'aria-hidden': 'true' }));
 const clearGhosts = () => document.querySelectorAll('.ghost').forEach(g => g.remove());
 const hasList = () => Boolean($('#list'));
-// Once a card has been on your screen for a second, For you won't bring it back the next time you load it.
+// Once you've passed a card or opened it, For you won't bring it back the next time you load it.
 const looked = new Set(); let lookedTimer;
-function sendLooked() { clearTimeout(lookedTimer); if (looked.size) navigator.sendBeacon('/api/shown', new Blob([JSON.stringify({ urls: [...looked].slice(0, 200) })], { type: 'application/json' })); looked.clear(); }
+function sendLooked() {
+  clearTimeout(lookedTimer);
+  const urls = [...looked].slice(0, 200); if (!urls.length) return;
+  for (const u of urls) looked.delete(u);
+  // keepalive lets it finish while the page closes. If it fails, it goes with the next batch.
+  return fetch('/api/shown', { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ urls }) })
+    .then(r => { if (!r.ok) throw new Error(); }).catch(() => { for (const u of urls) looked.add(u); });
+}
+function saw(url) { looked.add(url); clearTimeout(lookedTimer); lookedTimer = setTimeout(sendLooked, 300); }
 addEventListener('pagehide', sendLooked);
 const wait = c => { c.wait = setTimeout(() => {
   if (!c.isConnected) return;
   if (document.hidden) return wait(c); // open in a tab you haven't looked at yet
-  looking.unobserve(c); looked.add(c.dataset.url); clearTimeout(lookedTimer); lookedTimer = setTimeout(sendLooked, 300);
-}, 1000); };
+  // Everything above it went by as well, even if you scrolled fast.
+  for (let p = c; p && !p.saw; p = p.previousElementSibling) if (p.dataset.url) { p.saw = true; looking.unobserve(p); saw(p.dataset.url); }
+}, 400); };
 const looking = new IntersectionObserver(all => {
   for (const { target: c, isIntersecting, intersectionRatio: part, intersectionRect: r } of all) {
     clearTimeout(c.wait);
@@ -340,6 +349,7 @@ async function drawRead(url) {
   const mine = ++run; done = true;
   root.className = 'theater'; root.replaceChildren(...ghosts(1));
   await flush();
+  saw(url);
   // Show the headline at once, and the story when it arrives.
   const full = api('read', { url }), first = await Promise.race([full, api('read', { url, quick: true })]);
   if (mine !== run) return full.catch(() => {});
@@ -348,6 +358,9 @@ async function drawRead(url) {
   const r = await full;
   if (mine === run) showRead(r, mine);
 }
+const HEARD = { wait: 'Listening to the episode. This takes about a minute the first time, or a few for a long one.', note: 'Written by Google’s Gemini from the recording. It can get things wrong, and times can be off by a minute or so when a show swaps its ads.' };
+/** Pressing Play on a card brings the summary too. */
+on.listen = (i, sound) => { saw(i.url); inShort({ url: i.url }, { still: () => sound.isConnected, place: b => sound.after(b), jump: at => { sound.currentTime = at; sound.play(); }, ...HEARD }); };
 const POSTS = ['x', 'bluesky', 'toot', 'arena', 'podcast'];
 function showRead(r, mine) {
   const i = r.item;
@@ -369,11 +382,12 @@ function showRead(r, mine) {
     i.thread.forEach((t, n) => { for (const a of all[n].querySelectorAll('a')) Object.assign(a, { href: t.url, target: '_blank', rel: 'noopener' }); });
     for (const p of all) p.load(true);
   } else post?.load();
-  const sound = i.kind === 'podcast' && i.audio && el('audio', { controls: true, preload: 'none', src: i.audio });
-  if (sound) card.querySelector('.listen')?.replaceWith(sound);
-  if (sound) inShort({ url: i.url }, { still: () => mine === run && card.isConnected, place: b => card.querySelector('.acts').before(b),
+  // Episodes, and articles that come with a recording.
+  const sound = !r.quick && i.audio && el('audio', { controls: true, preload: 'none', src: i.audio }), play = card.querySelector('.listen');
+  if (sound) play ? play.replaceWith(sound) : (card.querySelector('.body, .note') ?? card.querySelector('.acts')).before(sound);
+  if (sound) inShort({ url: i.url }, { still: () => mine === run && card.isConnected, place: b => sound.after(b),
     jump: at => { sound.currentTime = at; sound.play(); card.scrollIntoView({ block: 'start', behavior: 'smooth' }); },
-    wait: 'Listening to the episode. This takes about a minute the first time.', note: 'Written by Google’s Gemini from the recording. It can get things wrong, and times can be off by a minute or so when a show swaps its ads.' });
+    ...HEARD });
   root.replaceChildren(
     el('div', {}, card, r.talk && el('section', { className: `talk t-${format}` },
       el('header', {}, el('h2', {}, n ? `${plural(count(r.talk.list), r.talk.called ?? 'comment')} on ${r.talk.where}` : `No replies on ${r.talk.where} yet`), outside(r.talk.talk, icon('reply'), 'Add yours')), r.talk.list.map(said))),
@@ -407,6 +421,7 @@ async function inShort(what, { still, jump, place, note, wait }) {
 }
 async function drawWatch(id) {
   player.id = id; if (!player.seen.includes(id)) player.seen.push(id);
+  saw(`https://www.youtube.com/watch?v=${id}`);
   const frame = el('iframe', { src: `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`, allow: 'autoplay; encrypted-media; picture-in-picture; fullscreen', allowFullscreen: true, title: 'Video', referrerPolicy: 'strict-origin-when-cross-origin' });
   // Asks the player to tell us when the video ends. It ignores this until it's ready, so ask until it answers.
   frame.onload = () => {

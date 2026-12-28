@@ -51,18 +51,19 @@ const GOOGLE = 'https://generativelanguage.googleapis.com';
 const known = item => item ? `\n\nWhat its page says, for the spelling of names only: ${JSON.stringify({ title: item.title, from: item.source, about: (item.desc ?? '').slice(0, 1500) })}` : '';
 /** One question to Gemini. Each entry of `tries` is the material for one attempt; the next is used when Google is busy. */
 async function ask(tries, prompt, form, key, send) {
-  let res;
+  let res, waits = 0;
   try {
-    for (const [n, media] of tries.entries()) {
+    for (let n = 0; n < tries.length; n++) {
+      const media = tries[n];
       if (n && media === tries[n - 1]) await new Promise(r => setTimeout(r, 1500 * n));
       res = await send(`${GOOGLE}/v1beta/models/${MODEL}:generateContent`, {
         method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': key }, signal: AbortSignal.timeout(180e3),
         body: JSON.stringify({ contents: [{ parts: [media, { text: prompt }] }], generationConfig: { mediaResolution: 'MEDIA_RESOLUTION_LOW', responseMimeType: 'application/json', responseSchema: form } }),
       });
-      if (res.status === 429 && n < tries.length - 1) {
-        // The free plan also has a limit per minute. If Google says it's a short wait, wait.
+      if (res.status === 429 && waits < 4) {
+        // The free plan also has a limit per minute. If Google says it's a short wait, wait, and ask the same again.
         const wait = parseFloat((await res.clone().json().catch(() => ({}))).error?.details?.find(d => d.retryDelay)?.retryDelay);
-        if (wait <= 65) { await new Promise(r => setTimeout(r, wait * 1000 + 500)); continue; }
+        if (wait <= 65) { waits++; n--; await new Promise(r => setTimeout(r, wait * 1000 + 500)); continue; }
       }
       if (res.status < 500) break;
     }
@@ -91,8 +92,11 @@ export const summarize = (id, key, send = fetch, item) => {
 const MAX = 300e6;
 const typeOf = (t, url) => /wav|ogg|flac|aac/.exec(t)?.[0].replace(/^/, 'audio/') ?? (/mp4|m4a/.test(t) || !/mpeg|mp3/.test(t) && /\.m4a(\?|$)/.test(url) ? 'audio/mp4' : 'audio/mpeg');
 
-/** A podcast episode. Fetch the recording, lend it to Google, ask, and take it back. */
-export async function summarizeAudio(url, key, send = fetch, item) {
+/** A podcast episode. One at a time: two long ones together use up Google's free limit per minute. */
+let turn = Promise.resolve();
+export const summarizeAudio = (...a) => { const mine = turn.then(() => hear(...a)); turn = mine.catch(() => {}); return mine; };
+/** Fetch the recording, lend it to Google, ask, and take it back. */
+async function hear(url, key, send = fetch, item) {
   let sound, type;
   try {
     const res = await send(url, { headers: { 'user-agent': 'my-algo/0.1 (personal feed reader)' }, signal: AbortSignal.timeout(120e3) });

@@ -9,6 +9,14 @@ export function prepared(items) {
   return cache.data;
 }
 
+/** The same story often arrives twice: a blog and its newsletter, a video and a post about it. Their titles match, and they came out around the same time. */
+const nameOf = i => { const t = (i.title ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim(); return t.length >= 20 ? t : null; };
+const names = new WeakMap();
+function twinsOf(items) {
+  if (!names.has(items)) { const by = new Map(); for (const i of items) { const n = nameOf(i); if (n) by.has(n) ? by.get(n).push(i) : by.set(n, [i]); } names.set(items, by); }
+  return i => (names.get(items).get(nameOf(i)) ?? []).filter(o => Math.abs(o.date - i.date) < 30 * DAY);
+}
+
 const textOf = i => `${i.title} ${i.desc ?? ''} ${i.source} ${i.authors ?? ''}`.toLowerCase();
 const mentions = name => { const t = new RegExp(`(?<![\\p{L}\\p{N}])${name.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'u'); return i => t.test(textOf(i)); };
 
@@ -32,29 +40,32 @@ export function page({ items, you, sources = [] }, { view = 'home', id, query = 
   if (['liked', 'disliked', 'uplifting'].includes(view)) return plain(Object.entries((view === 'uplifting' ? you.feel : you.votes) ?? {}).filter(([, v]) => v.value === (view === 'disliked' ? -1 : 1)).sort((a, b) => b[1].at - a[1].at)
     .map(([url, v]) => items[data.index.get(url)] ?? v.item).filter(Boolean));
 
-  const out = new Set([...you.hidden, ...skip, ...seen, ...before, ...(you.blocked ?? [])]);
+  // Anything you've passed, opened, voted on or saved is done, and so is the same story from somewhere else.
+  const twins = twinsOf(items), done = new Set([...you.hidden, ...skip, ...seen, ...before, ...Object.keys(you.votes), ...Object.keys(you.feel ?? {}), ...Object.keys(you.saved ?? {})]);
+  for (const u of [...done]) { const i = items[data.index.get(u)] ?? you.votes[u]?.item; if (i) for (const o of twins(i)) done.add(o.url); }
+  const once = list => { const had = new Set(); return list.filter(({ item: i }) => { if (had.has(i.url)) return false; had.add(i.url); for (const o of twins(i)) had.add(o.url); return true; }); };
+  const out = new Set([...done, ...(you.blocked ?? [])]);
   // The top of the page: what Claude just brought back, mixed in with your own ranking.
   const lead = skip.length || like ? [] : items.filter(i => i.pick?.at > Date.now() - 3 * DAY && !you.votes[i.url] && !you.feel?.[i.url] && !out.has(i.url) && !out.has(i.source)).sort((a, b) => b.pick.at - a.pick.at);
   const reports = lead.filter(i => i.kind === 'report').slice(0, 3), finds = lead.filter(i => i.kind !== 'report').slice(0, size / 2);
-  const feed = buildFeed(data, r, { ...you, hidden: [...you.hidden, ...skip, ...seen, ...before, ...[...reports, ...finds].map(i => i.url)] }, { size }).feed;
+  const feed = buildFeed(data, r, { ...you, hidden: [...done, ...[...reports, ...finds].map(i => i.url)] }, { size: size + 8 }).feed;
   if (lead.length) {
     const mixed = reports.slice(0, 1).map(item => ({ item })), rest = reports.slice(1);
-    for (let n = 0; mixed.length < size && (n < finds.length || n < feed.length); n++) {
+    for (let n = 0; mixed.length < size + 8 && (n < finds.length || n < feed.length); n++) {
       if (finds[n]) mixed.push({ item: finds[n] });
       if (feed[n]) mixed.push(feed[n]);
       if (n % 2 && rest.length) mixed.push({ item: rest.shift() });
     }
-    return mixed.slice(0, size);
+    return once(mixed).slice(0, size);
   }
   const at = data.index.get(like);
-  if (at === undefined) return feed;
+  if (at === undefined) return once(feed).slice(0, size);
   // You just liked something: lead with the two closest things you haven't seen.
   const cutoff = Date.now() - r.maxAge * DAY;
   const close = items.map((item, n) => [n === at || out.has(item.url) || out.has(item.source) || you.votes[item.url] || you.feel?.[item.url]?.value < 0 || item.date < cutoff || !(r.mix[item.kind] > 0) || (item.short && !r.shorts) ? 0 : similarity(data.vectors[at], data.vectors[n]), item])
     .filter(([s]) => s > 0.12).sort((a, b) => b[0] - a[0]).slice(0, 2)
     .map(([value, item]) => ({ item, score: value, parts: [], liked: items[at].title }));
-  const first = new Set(close.map(f => f.item.url));
-  return [...close, ...feed.filter(f => !first.has(f.item.url))].slice(0, size);
+  return once([...close, ...feed]).slice(0, size);
 }
 
 /** For the Algo page: a few hundred items to play with, and the age in days of everything. */

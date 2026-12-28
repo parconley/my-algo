@@ -85,8 +85,8 @@ const formats = {
     el('button', { className: 'thumb', 'aria-label': `Read ${i.title}`, onclick: () => on.read(i) }, scene(i.source + i.date), el('span', { className: 'headline' }, i.title)),
     el('p', { className: 'dek' }, i.desc), el('div', { className: 'meta' }, ['Report', i.source, plural(i.refs ?? 0, 'reference'), when(i)].join(' · '))],
 
-  podcast: i => {
-    const play = el('button', { className: 'listen', 'aria-label': `Play ${i.title}`, onclick: () => play.replaceWith(el('audio', { controls: true, autoplay: true, src: i.audio })) }, icon('play'), 'Play');
+  podcast: (i, on) => {
+    const play = el('button', { className: 'listen', 'aria-label': `Play ${i.title}`, onclick: () => { const sound = el('audio', { controls: true, autoplay: true, src: i.audio }); play.replaceWith(sound); on.listen?.(i, sound); } }, icon('play'), 'Play');
     return [el('div', { className: 'episode' }, i.img && el('img', { src: i.img, alt: '', loading: 'lazy', referrerPolicy: 'no-referrer', onerror: e => e.target.remove() }),
       el('div', {}, el('div', { className: 'meta' }, i.source), link(i, 'name', i.title), el('div', { className: 'meta' }, [when(i), i.minutes && `${i.minutes} min`].filter(Boolean).join(' · ')))), summary(i), i.audio && play];
   },

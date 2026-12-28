@@ -62,3 +62,16 @@ test('For you does not repeat what it has already shown, and you can still find 
   assert.ok(!ask(y).some(f => f.item.url === first.item.url));
   assert.deepEqual(ask(y, { view: 'shown' }).map(f => f.item.url), [first.item.url]);
 });
+
+test('what you voted on or saved is done, whether or not you liked it', () => {
+  const y = you(); y.votes[items[0].url] = { value: 1, title: 'x', source: 'y', at: now }; y.feel = { [items[1].url]: { value: 1, at: now } }; y.saved = { [items[2].url]: { ...items[2], savedAt: now } };
+  assert.deepEqual(ask(y).map(f => f.item.url).sort(), [items[3].url, items[4].url]);
+});
+
+test('the same story from two places is shown once', () => {
+  const title = 'How the world wiped out smallpox', copy = { ...vid(6, title), url: 'https://a.com/1', kind: 'article', source: 'A' }, other = { ...copy, url: 'https://b.com/2', source: 'B', title: 'How the World Wiped Out Smallpox!' };
+  const old = { ...copy, url: 'https://c.com/3', source: 'C', date: now - 45 * 864e5 }, all = [...items, copy, other, old], urls = y => page({ items: all, you: y }, { recipe }).map(f => f.item.url);
+  assert.equal(urls(you()).filter(u => [copy.url, other.url].includes(u)).length, 1);
+  const after = urls({ ...you(), shown: { [copy.url]: now } });
+  assert.ok(!after.includes(other.url)); assert.ok(after.includes(old.url), 'an old piece that only shares a title is something else');
+});

@@ -71,6 +71,8 @@ export function merge(old, batches, now = Date.now()) {
     const base = was && i.found ? was : { ...was, ...i };
     const merged = { ...base, date, title: base.title || i.title || was?.title || '', linkedBy: distinct([...(was?.linkedBy ?? []), ...(i.linkedBy ?? [])]) };
     if (was?.src || i.src) merged.src = distinct([...(was?.src ?? []), ...(i.src ?? [])]);
+    // A show's newsletter lists its episodes too. An episode stays an episode.
+    if ([was?.kind, i.kind].includes('podcast') && merged.audio) Object.assign(merged, { kind: 'podcast', platform: undefined });
     if (!i.found) delete merged.found;
     if (!i.date && !was) merged.undated = true;
     delete merged.html;
