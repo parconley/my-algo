@@ -11,7 +11,7 @@ const DAY = 864e5;
 /** Each signal gives an item a number, and your slider says how much that number counts. */
 export const SIGNALS = {
   taste:   { name: 'Your taste',     help: 'Learned only from Like and Dislike. Clicks and watch time are never recorded.' },
-  topics:  { name: 'Your topics',    help: 'The title or summary mentions a topic you typed.' },
+  topics:  { name: 'Your topics',    help: 'The title or summary has one of your interests in it.' },
   claude:  { name: 'Claude’s picks', help: 'Found for you by the daily Claude run.' },
   trusted: { name: 'Trusted links',  help: 'People you follow shared a link to it.' },
   small:   { name: 'Rare posters',   help: 'Favors sources that post seldom over ones that post all day.' },

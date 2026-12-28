@@ -76,12 +76,12 @@ export function note(p, item) {
   switch (p.id) {
     case 'taste': return p.note[0]?.[2] === 'vote'
       ? `Closest to: ${p.note.map(([t, s]) => `${t} (${s > 0 ? 'liked' : 'disliked'})`).join('; ')}`
-      : `Because of ${p.note.slice(0, 3).map(([w]) => wordName(w)).join(', ')}`;
+      : `Because of your votes on ${p.note.slice(0, 3).map(([w]) => wordName(w)).join(', ')}`;
     case 'claude': return p.note;
-    case 'topics': return `Mentions ${names(p.note)}`;
-    case 'trusted': return `Linked by ${names(p.note)}`;
+    case 'topics': return `Matches your interest in ${names(p.note)}`;
+    case 'trusted': return `Shared by ${names(p.note)}`;
     case 'small': return p.note < 1 ? 'Posts less than once a week' : `Posts about ${plural(Math.round(p.note), 'time')} a week`;
-    case 'fresh': return linkDated(item) ? `Linked ${age(item.date)}` : p.note < 1 ? 'Less than a day old' : `${plural(Math.floor(p.note), 'day')} old`;
+    case 'fresh': return linkDated(item) ? `Shared ${age(item.date)}` : p.note < 1 ? 'Less than a day old' : `${plural(Math.floor(p.note), 'day')} old`;
     case 'crowd': return `${plural(p.note, item.popOf?.replace(/s$/, '') ?? 'point', item.popOf ?? 'points')}, higher than ${Math.round(p.value * 100)}% here`;
     case 'heat': return p.note.length ? `Heated words: ${p.note.join(', ')}` : 'Capitals or exclamation marks';
   }
