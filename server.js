@@ -41,7 +41,7 @@ async function reread(name, use) {
 async function look() {
   await reread('sources.json', v => { sources = upgrade(v).sources; pool = null; });
   await reread('answers.json', v => { if (v) answers = v; pool = null; });
-  await reread('you.json', v => { you = { votes: {}, hidden: [], topics: [], muted: [], blocked: [], recipes: [], saved: {}, current: null, ...v }; });
+  await reread('you.json', v => { you = { votes: {}, feel: {}, hidden: [], topics: [], muted: [], blocked: [], recipes: [], saved: {}, current: null, ...v }; });
 }
 await look();
 
@@ -121,7 +121,7 @@ async function refresh(asked = sources) {
 }
 
 /** Only things already in your feed can be opened, so a page can't make this fetch just any address. */
-const item = url => { const i = everything().find(i => i.url === url) ?? you.saved[url] ?? you.votes[url]?.item; if (!i) throw new Error('That one is no longer here.'); return i; };
+const item = url => { const i = everything().find(i => i.url === url) ?? you.saved[url] ?? you.votes[url]?.item ?? you.feel[url]?.item; if (!i) throw new Error('That one is no longer here.'); return i; };
 const list = (v, max = 200) => {
   if (!Array.isArray(v)) throw new Error('Expected a list');
   return v.slice(-max).map(x => String(x).trim().slice(0, 2000)).filter(Boolean);
@@ -166,7 +166,7 @@ const api = {
   'POST /api/you': async b => {
     if ('hidden' in b) you.hidden = list(b.hidden, 20000);
     if ('blocked' in b) you.blocked = list(b.blocked, 2000);
-    for (const k of ['votes', 'saved', 'current']) if (b[k] && typeof b[k] === 'object') you[k] = b[k];
+    for (const k of ['votes', 'feel', 'saved', 'current']) if (b[k] && typeof b[k] === 'object') you[k] = b[k];
     await save('you.json', you);
     return { ok: true };
   },

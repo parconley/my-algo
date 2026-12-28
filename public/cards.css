@@ -21,8 +21,11 @@
 .acts .act span { display: none; }
 .acts .act:hover { background: #eef1ef; color: #222; }
 .acts .act.hide { margin-left: auto; }
+.votes.feel { margin: 0 6px; padding: 0 6px; border: solid #e3e6e4; border-width: 0 1px; }
+.votes .up2[aria-pressed=true] { color: #b07a12; } .votes .down2[aria-pressed=true] { color: #5b6b82; }
 .votes .like[aria-pressed=true] { color: #2f6b57; } .votes .no[aria-pressed=true] { color: #b4553f; }
 .votes .act.strong[aria-pressed=true] { background: #2f6b57; color: #fff; } .votes .no.strong[aria-pressed=true] { background: #b4553f; }
+.votes .up2.strong[aria-pressed=true] { background: #b07a12; } .votes .down2.strong[aria-pressed=true] { background: #5b6b82; }
 .act.pop .icon { animation: pop .45s cubic-bezier(.2, 1.8, .4, 1); }
 @keyframes pop { 0% { transform: scale(1); } 35% { transform: scale(1.6) rotate(-14deg); } 100% { transform: none; } }
 .folded { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; background: #f5f5f5; border-radius: 12px; padding: 12px 18px; font-size: 15px; }

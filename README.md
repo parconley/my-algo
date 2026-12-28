@@ -4,7 +4,7 @@ A feed you own. It blends videos, podcasts, papers, blogs and social posts, rank
 
 It has three sections:
 
-- **For you.** One feed. Everything keeps the look of the site it came from, and opens inside the app with its full text and the comments about it. Like and Dislike teach it, and clicking twice makes a vote count three times.
+- **For you.** One feed. Everything keeps the look of the site it came from, and opens inside the app with its full text and the comments about it. Like and Dislike teach it, and clicking twice makes a vote count three times. A second pair of buttons, Uplifting and Draining, teaches it how things leave you, so a gripping video that wears you out doesn’t win.
 - **Sources.** Everything the feed draws from.
 - **Algo.** How it decides, as an essay you can play with. The toys run the real ranking code on your own feed.
 
@@ -44,7 +44,7 @@ And from then on:
 
 [`CLAUDE.md`](CLAUDE.md) tells the assistant how everything works. Claude Code reads it by itself. With another assistant, ask it to read that file first. What you tell an assistant goes to the company that runs it.
 
-Inside the app you only need a few buttons: Like, Dislike, Save, Hide and Unfollow. If you'd rather not use an AI, these commands do the basics:
+Inside the app you only need a few buttons: Like, Dislike, Uplifting, Draining, Save, Hide and Unfollow. If you'd rather not use an AI, these commands do the basics:
 
 ```
 npm run sources                                  # list them
@@ -82,7 +82,7 @@ X charges programs to read lists, so an X list has to be read in your own browse
 
 Every post you follow links to other things. My Algo reads those links as recommendations, so an essay two of your favorite writers both linked to rises. A few random picks cover what your sources would never mention.
 
-It learns only from Like and Dislike, never from clicks or watch time. Your data stays in `data/`, which Git ignores. Pictures, videos and X posts load from the sites that host them, so those sites can see that you looked. When you open an article, its address is looked up on Hacker News to find a discussion.
+It learns only from your votes (Like, Dislike, Uplifting, Draining), never from clicks or watch time. Your data stays in `data/`, which Git ignores. Pictures, videos and X posts load from the sites that host them, so those sites can see that you looked. When you open an article, its address is looked up on Hacker News to find a discussion.
 
 ## Where things are
 

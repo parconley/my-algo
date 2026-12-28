@@ -24,6 +24,8 @@ export const when = i => i.undated ? '' : (linkDated(i) ? 'shared ' : '') + age(
 
 const NS = 'http://www.w3.org/2000/svg';
 const ICONS = {
+  up2: 'M12 7.500a4.500 4.500 0 1 0 0 9 4.500 4.500 0 0 0 0-9zM12 2v2.500M12 19.500V22M2 12h2.500M19.500 12H22M4.900 4.900l1.800 1.800M17.300 17.300l1.800 1.800M4.900 19.100l1.800-1.800M17.300 6.700l1.800-1.800',
+  down2: 'M7 19a4.500 4.500 0 0 1-.500-9A6 6 0 0 1 18 11a4 4 0 0 1-.500 8z',
   like: 'M7 11v9H3v-9zM7 11l5-8c2 0 3 1 2.500 3L13.500 10H19c1.500 0 2.300 1 2 2.500l-1.300 6C19.400 19.500 18.500 20 17.500 20H7',
   no: 'M17 13V4h4v9zM17 13l-5 8c-2 0-3-1-2.500-3l1-4H5c-1.500 0-2.300-1-2-2.500l1.300-6C4.600 4.500 5.500 4 6.500 4H17',
   heart: 'M12 20.500 4 12.500a5 5 0 0 1 8-6 5 5 0 0 1 8 6z', save: 'M6 3h12v18l-6-5-6 5z', share: 'M12 15V3M7 8l5-5 5 5M4 14v7h16v-7',
@@ -77,6 +79,9 @@ export function note(p, item) {
     case 'taste': return p.note[0]?.[2] === 'vote'
       ? `Closest to: ${p.note.map(([t, s]) => `${t} (${s > 0 ? 'liked' : 'disliked'})`).join('; ')}`
       : `Because of your votes on ${p.note.slice(0, 3).map(([w]) => wordName(w)).join(', ')}`;
+    case 'feel': return p.note[0]?.[2] === 'vote'
+      ? `Closest to: ${p.note.map(([t, s]) => `${t} (${s > 0 ? 'uplifting' : 'draining'})`).join('; ')}`
+      : `Because of what you called uplifting or draining: ${p.note.slice(0, 3).map(([w]) => wordName(w)).join(', ')}`;
     case 'claude': return p.note;
     case 'topics': return `Matches your interest in ${names(p.note)}`;
     case 'trusted': return `Shared by ${names(p.note)}`;

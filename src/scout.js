@@ -22,6 +22,7 @@ const today = () => new Date().toLocaleDateString('en-CA'); // 2026-12-27, in lo
 /** What Claude is told about you. Only this leaves your data folder. */
 export function interests(you, sources) {
   const votes = Object.values(you.votes ?? {}).sort((a, b) => b.at - a.at);
+  const feel = Object.values(you.feel ?? {}).sort((a, b) => b.at - a.at);
   const say = v => `- ${v.title} (${v.source})${v.strong ? ' [strongly]' : ''}`;
   const part = (name, lines) => lines.length ? `${name}\n${lines.join('\n')}\n` : '';
   const groups = Object.groupBy(sources.filter(s => !isClaude(s) && s.type !== 'news'), s => TYPES[s.type]?.name ?? s.type);
@@ -29,6 +30,8 @@ export function interests(you, sources) {
     part('IN THEIR OWN WORDS', you.about ? [you.about] : []),
     part('LIKED', votes.filter(v => v.value > 0).slice(0, 60).map(say)),
     part('DISLIKED', votes.filter(v => v.value < 0).slice(0, 40).map(say)),
+    part('LEFT THEM CALMER OR LIFTED (find more like these)', feel.filter(v => v.value > 0).slice(0, 40).map(say)),
+    part('LEFT THEM DRAINED (avoid the like, even when it fits an interest)', feel.filter(v => v.value < 0).slice(0, 30).map(say)),
     part('SAVED FOR LATER', Object.values(you.saved ?? {}).slice(-30).map(say)),
     part('NEVER SHOW', [...(you.muted ?? []), ...(you.blocked ?? [])].map(t => `- ${t}`)),
     part('SOURCES THEY ALREADY FOLLOW', Object.entries(groups).map(([g, s]) => `- ${g}: ${s.slice(0, 60).map(x => x.name).join(', ')}`)),

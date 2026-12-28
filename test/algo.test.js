@@ -163,3 +163,15 @@ test('a strong vote teaches more than a plain one, whichever way it learns', asy
   for (const kind of ['regression', 'neighbors']) assert.ok(guess(kind, true) > guess(kind, false), kind);
   assert.ok(guess('average', true, 1, 3) > guess('average', false, 1, 3), 'average');
 });
+
+test('uplifting and draining are learned apart from interest', () => {
+  const item = (n, title) => ({ url: `https://a.test/${n}`, title, desc: '', source: `S${n}`, kind: 'article', date: Date.now(), linkedBy: [] });
+  const items = [item(1, 'quiet garden film'), item(2, 'election fight panel'), item(3, 'another garden'), item(4, 'another election')], data = prepare(items);
+  const said = (n, value) => ({ [items[n].url]: { value, title: items[n].title, source: items[n].source } });
+  const r = { ...PRESETS[0], explore: 0, variety: 0, perSource: 99, weights: { ...PRESETS[0].weights, taste: 0, fresh: 0 } };
+  const feed = buildFeed(data, r, { feel: { ...said(0, 1), ...said(1, -1) } }).feed.map(f => f.item.title);
+  assert.ok(feed.indexOf('another garden') < feed.indexOf('another election'));
+  assert.ok(!feed.includes('election fight panel'), 'a draining thing is gone');
+  const none = buildFeed(data, r, { votes: said(0, 1) }).feed;
+  assert.ok(none.every(f => f.parts.every(p => p.id !== 'feel')), 'likes alone teach nothing about peace');
+});

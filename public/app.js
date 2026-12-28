@@ -19,8 +19,8 @@ function save() { unsaved = true; clearTimeout(saveTimer); saveTimer = setTimeou
 function flush() {
   if (!unsaved) return saving;
   clearTimeout(saveTimer); unsaved = false;
-  const { votes, hidden, blocked, saved } = state.you;
-  return saving = saving.then(() => api('you', { votes, hidden, blocked, saved, current: state.recipe })).catch(e => toast(`Not saved: ${e.message}`));
+  const { votes, feel, hidden, blocked, saved } = state.you;
+  return saving = saving.then(() => api('you', { votes, feel, hidden, blocked, saved, current: state.recipe })).catch(e => toast(`Not saved: ${e.message}`));
 }
 addEventListener('pagehide', () => { if (unsaved) flush(); });
 
@@ -36,6 +36,14 @@ function toast(text, extra) {
 const ranked = () => state.view === 'home' && !state.query;
 const cardFor = i => [...document.querySelectorAll('#list > .item')].find(c => c.dataset.url === i.url);
 
+/** One click votes, a second makes it strong, a third takes it back. */
+function cast(box, i, value) {
+  const same = box[i.url]?.value === value, strong = same && !box[i.url].strong, gone = same && !strong, { savedAt, ...item } = i;
+  if (gone) delete box[i.url]; else box[i.url] = { value, ...(strong ? { strong } : {}), title: i.title, source: i.source, at: Date.now(), item };
+  save(); paint(i.url);
+  return gone ? 'gone' : strong ? 'strong' : 'plain';
+}
+
 const on = {
   play(i) { location.hash = `watch/${videoId(i)}`; },
   read(i) { location.hash = wayIn(i); },
@@ -48,18 +56,19 @@ const on = {
     card.querySelector('.card').replaceChildren(...drawing(i, on).filter(Boolean), actions(i, on)); paint(i.url);
   },
   vote(i, value) {
-    // One click votes, a second makes it strong, a third takes it back.
-    const { votes } = state.you, before = votes[i.url], same = before?.value === value, strong = same && !before.strong, gone = same && !strong;
-    const { savedAt, ...item } = i;
-    if (gone) delete votes[i.url]; else votes[i.url] = { value, ...(strong ? { strong } : {}), title: i.title, source: i.source, at: Date.now(), item };
-    save(); paint(i.url);
-    const word = value > 0 ? 'like' : 'dislike', tweet = i.platform === 'x' && i.url.split('/').pop();
-    if (gone) toast(value > 0 ? 'Like removed.' : 'Dislike removed.');
-    else if (strong) toast(`Strong ${word}. It counts as ${STRONG}.`);
+    const did = cast(state.you.votes, i, value), word = value > 0 ? 'like' : 'dislike', tweet = i.platform === 'x' && i.url.split('/').pop();
+    if (did === 'gone') toast(value > 0 ? 'Like removed.' : 'Dislike removed.');
+    else if (did === 'strong') toast(`Strong ${word}. It counts as ${STRONG}.`);
     else if (value > 0) toast('Liked. Click again for a strong like.', tweet && el('a', { href: `https://x.com/intent/like?tweet_id=${tweet}`, target: '_blank', rel: 'noopener' }, 'Like it on X too'));
     else { const s = followed(i); toast('Disliked. Click again for a strong dislike.', s && followButton(s, true)); }
     // The card stays where it is. Only what comes after it changes.
-    if (ranked()) redeal(value > 0 && !gone ? i.url : undefined);
+    if (ranked()) redeal(value > 0 && did !== 'gone' ? i.url : undefined);
+  },
+  /** The second question: not "was it interesting?" but "how did it leave you?" */
+  feel(i, value) {
+    const did = cast(state.you.feel, i, value), word = value > 0 ? 'uplifting' : 'draining';
+    toast(did === 'gone' ? 'Taken back.' : did === 'strong' ? `Very ${word}. It counts as ${STRONG}.` : value > 0 ? 'Uplifting. You’ll see more that leaves you like this.' : 'Draining. You’ll see less that leaves you like this.');
+    if (ranked()) redeal();
   },
   keep(i) {
     const { saved } = state.you;
@@ -110,16 +119,17 @@ function fold(card, text, undo, i) {
 }
 /** Show what you've said about an item, everywhere it appears. */
 function paint(url) {
-  const { value: v, strong = false } = state.you.votes[url] ?? {};
+  const { votes, feel } = state.you;
   for (const card of document.querySelectorAll('.item')) if (card.dataset.url === url) {
     const set = (sel, yes) => { const b = card.querySelector(sel); if (!b) return; if (yes && b.getAttribute('aria-pressed') === 'false') { b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); } b.setAttribute('aria-pressed', String(yes)); };
-    set('.act.like', v === 1); set('.act.no', v === -1);
-    for (const [sel, sign, word] of [['.act.like', 1, 'like'], ['.act.no', -1, 'dislike']]) {
-      const b = card.querySelector(sel), on = strong && v === sign; if (!b) continue;
-      const text = on ? `Strong ${word}` : word[0].toUpperCase() + word.slice(1);
+    for (const [sel, box, sign, plain, much] of [['.act.like', votes, 1, 'Like', 'Strong like'], ['.act.no', votes, -1, 'Dislike', 'Strong dislike'], ['.act.up2', feel, 1, 'Uplifting', 'Very uplifting'], ['.act.down2', feel, -1, 'Draining', 'Very draining']]) {
+      const b = card.querySelector(sel), mine = box[url]?.value === sign, on = mine && Boolean(box[url].strong); if (!b) continue;
+      set(sel, mine);
+      const text = on ? much : plain;
       if (on && !b.classList.contains('strong')) { b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); }
       b.classList.toggle('strong', on); b.setAttribute('aria-label', text); b.querySelector('span').textContent = text;
-    } set('.act.save', Boolean(state.you.saved[url]));
+    }
+    set('.act.save', Boolean(state.you.saved[url]));
   }
 }
 
@@ -222,7 +232,7 @@ function drawSources(tab) {
     list.replaceChildren(...m.groups.map(g => [g, awake.filter(s => s.group === g)]).filter(([, l]) => l.length).map(([g, l]) => shelf(g, l)),
       ...(quiet.length ? [el('details', { className: 'quiet' }, el('summary', {}, `Nothing lately (${quiet.length})`), el('div', { className: 'tiles' }, quiet.toSorted((a, b) => a.name.localeCompare(b.name)).map(s => tile({ ...s, group: 'Blogs' }))))] : []));
   };
-  const mine = [['saved', 'Saved', Object.keys(state.you.saved).length], ['liked', 'Liked', Object.values(state.you.votes).filter(v => v.value > 0).length], ['disliked', 'Disliked', Object.values(state.you.votes).filter(v => v.value < 0).length]];
+  const mine = [['saved', 'Saved', Object.keys(state.you.saved).length], ['liked', 'Liked', Object.values(state.you.votes).filter(v => v.value > 0).length], ['uplifting', 'Uplifting', Object.values(state.you.feel).filter(v => v.value > 0).length], ['disliked', 'Disliked', Object.values(state.you.votes).filter(v => v.value < 0).length]];
   root.replaceChildren(
     el('header', { className: 'lede sources' }, el('h1', {}, 'Sources'), el('p', {}, 'Everything in For you comes from here. To add something, tell Claude.'),
       el('p', { className: 'fine mine' }, mine.map(([id, name, n]) => el('a', { href: `#${id}` }, `${name} ${n}`)))),
@@ -385,7 +395,7 @@ function ended() {
 
 let kept = null, lastScroll = 0; // the page you came from, so Back puts you where you were
 addEventListener('scroll', () => { if (hasList()) lastScroll = scrollY; }, { passive: true });
-const VIEWS = ['home', 'sources', 'source', 'algo', 'report', 'read', 'watch', 'saved', 'liked', 'disliked', 'find'];
+const VIEWS = ['home', 'sources', 'source', 'algo', 'report', 'read', 'watch', 'saved', 'liked', 'uplifting', 'disliked', 'find'];
 
 function route() {
   let [view, id = '', at] = location.hash.slice(1).split('/').map(decodeURIComponent);
@@ -396,7 +406,7 @@ function route() {
   Object.assign(state, { view: view === 'find' ? 'home' : view, id, here, query: view === 'find' ? id : '' });
   $('#search input').value = state.query;
   document.body.dataset.view = view;
-  const section = ['sources', 'source', 'saved', 'liked', 'disliked', 'report'].includes(view) ? '#sources' : view === 'algo' ? '#algo' : '#home';
+  const section = ['sources', 'source', 'saved', 'liked', 'uplifting', 'disliked', 'report'].includes(view) ? '#sources' : view === 'algo' ? '#algo' : '#home';
   for (const a of document.querySelectorAll('#top nav a')) a.hash === section ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
   if (kept?.here === here && kept.nodes.length > 1 && !state.fresh) {
     root.className = 'column'; root.replaceChildren(...kept.nodes); Object.assign(state, { shown: kept.shown }); done = kept.done; busy = false; clearGhosts();
@@ -410,7 +420,7 @@ function route() {
   if (view === 'read') return drawRead(id).catch(failed);
   if (view === 'watch') return drawWatch(id);
   if (view === 'algo') return algo().catch(failed);
-  const title = view === 'find' ? `“${id}”` : { saved: 'Saved', liked: 'Liked', disliked: 'Disliked' }[view];
+  const title = view === 'find' ? `“${id}”` : { saved: 'Saved', liked: 'Liked', uplifting: 'Uplifting', disliked: 'Disliked' }[view];
   startList(title && el('header', { className: 'lede' }, el('h1', {}, title)));
 }
 async function algo() {

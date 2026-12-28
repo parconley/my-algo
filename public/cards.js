@@ -162,7 +162,8 @@ function because(f) {
   if (f.wildcard) return 'Picked at random, in case';
   const by = (f.item.linkedBy ?? []).filter(s => s !== f.item.source);
   if (by.length) return `Shared by ${names(by)}, from your sources`;
-  const p = (f.parts ?? []).filter(p => p.amount > 0.05 && ['taste', 'topics'].includes(p.id)).sort((a, b) => b.amount - a.amount)[0];
+  const p = (f.parts ?? []).filter(p => p.amount > 0.05 && ['taste', 'feel', 'topics'].includes(p.id)).sort((a, b) => b.amount - a.amount)[0];
+  if (p?.id === 'feel') return p.note.some(([w, x]) => w === `from:${f.item.source}` && x > 0) ? `${f.item.source} has lifted you before` : 'Like other things you found uplifting';
   if (p?.id === 'taste' && p.note.some(([w, x]) => w === `from:${f.item.source}` && x > 0)) return `Because you liked something else from ${f.item.source}`;
   return p ? note(p, f.item) : null;
 }
@@ -186,6 +187,7 @@ export function actions(i, on, { hide = true, share = true } = {}) {
   const vote = (...a) => { const b = act(...a); b.setAttribute('aria-pressed', 'false'); return b; };
   return el('div', { className: 'acts' },
     el('div', { className: 'votes' }, vote('like', `More like this. Click twice for much more.${there}`, 'Like', () => on.vote(i, 1)), vote('no', `Less like this. Click twice for much less.${there}`, 'Dislike', () => on.vote(i, -1))),
+    el('div', { className: 'votes feel' }, vote('up2', 'Uplifting: it left you calmer, or it was beautiful. Click twice for much more.', 'Uplifting', () => on.feel(i, 1)), vote('down2', 'Draining: it left you worse off, even if it was interesting. Click twice for much less.', 'Draining', () => on.feel(i, -1))),
     talkAt && el('a', { className: 'act join', href: talkAt, target: '_blank', rel: 'noopener', title: `Join the conversation on ${new URL(talkAt).hostname.replace(/^www\./, '')}` }, icon('reply'), el('span', {}, 'Join in')),
     vote('save', 'Save it', 'Save', () => on.keep(i)), share && act('share', 'Copy the link', 'Share', () => on.share(i)),
     hide && act('hide', 'Hide it without teaching your feed anything', 'Hide', () => on.hide(i)));

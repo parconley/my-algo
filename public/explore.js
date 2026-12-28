@@ -47,7 +47,7 @@ export function drawAlgo(root, { ages, kinds, items, you, recipe, sources, chang
       p('Every feed you use runs on a handful of ideas. On most apps you can’t see them, let alone touch them. Here you can. Drag, press and break things: the toys below run the same code as your feed, on things from your feed.')),
     funnel(), numbers(), teach(), scoring(), bubble(), plate(),
     part('What the big apps do that this one doesn’t',
-      p('They learn from what you do: every second watched, every pause. This one learns only from Like and Dislike. They compare you with millions of others: “people who watched this also watched that”. This one knows nobody but you, so it leans on the people you follow and what they link to.'),
+      p('They learn from what you do: every second watched, every pause. This one learns only from your votes. They compare you with millions of others: “people who watched this also watched that”. This one knows nobody but you, so it leans on the people you follow and what they link to.'),
       p('Their models are far larger, and very good at the goal they’re given. The goal is what you don’t get to see. Above, you set it.'),
       p('To go further, read ', ref('YouTube’s own paper on its recommendations', 'https://doi.org/10.1145/2959100.2959190'), ', ', ref('its follow-up on clicks versus satisfaction', 'https://doi.org/10.1145/3298689.3346997'), ', or ', ref('the code X published for its For You page', 'https://github.com/xai-org/x-algorithm'), '.')));
 
@@ -125,6 +125,7 @@ export function drawAlgo(root, { ages, kinds, items, you, recipe, sources, chang
       toy(box, el('p', { className: 'fine' }, 'Practice only. These votes don’t touch your feed.')),
       p('After each vote it asks: how wrong was my guess? Then it nudges the weight of every word in that title a little in the right direction. Guess, compare, nudge. A giant network does the same with billions of weights.'),
       p('A strong like, one you click twice, nudges three times as hard. Try one and watch the bars jump. If everything is a strong like, nothing stands out, so save it for the things you’d hate to have missed.'),
+      p('Your real feed does this twice. Like and Dislike teach it what interests you. The sun and the cloud teach it how things leave you: uplifted or drained. Keeping the two apart is how it can tell a gripping thing from a good one.'),
       p(real ? `Your real feed has learned from ${plural(real, 'vote')} so far.` : 'Your real feed has no votes yet, so for now it runs on the settings below. Every Like changes that.'));
   }
 
@@ -140,7 +141,7 @@ export function drawAlgo(root, { ages, kinds, items, you, recipe, sources, chang
       })));
     };
     const presets = PRESETS.filter(x => x.order !== 'newest');
-    const dialsNow = () => dials.replaceChildren(...['fresh', 'small', 'trusted', 'crowd', 'heat', 'taste', 'claude'].map(id => knob({ ...SIGNALS[id], value: r.weights[id], min: -2, max: 2, step: 0.25, show: v => v ? (v > 0 ? '+' : '−') + Math.abs(v) : 'off', set: v => { r.weights[id] = v; draw(); tell(); } })));
+    const dialsNow = () => dials.replaceChildren(...['fresh', 'small', 'trusted', 'crowd', 'heat', 'taste', 'feel', 'claude'].map(id => knob({ ...SIGNALS[id], value: r.weights[id], min: -2, max: 2, step: 0.25, show: v => v ? (v > 0 ? '+' : '−') + Math.abs(v) : 'off', set: v => { r.weights[id] = v; draw(); tell(); } })));
     const pressed = () => { for (const b of names.children) b.setAttribute('aria-pressed', String(b.dataset.id === r.id)); about.textContent = r.about; };
     names.append(...presets.map(x => { const b = btn(x.name, () => { const { maxAge } = r; r = structuredClone(x); r.maxAge = Math.max(maxAge, x.maxAge); pressed(); dialsNow(); draw(); tell(); }); b.dataset.id = x.id; return b; }));
     pressed(); dialsNow(); draw();

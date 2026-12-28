@@ -10,7 +10,8 @@ const DAY = 864e5;
 
 /** Each signal gives an item a number, and your slider says how much that number counts. */
 export const SIGNALS = {
-  taste:   { name: 'Your taste',     help: 'Learned only from Like and Dislike. Clicks and watch time are never recorded.' },
+  taste:   { name: 'Your taste',     help: 'What interests you. Learned only from Like and Dislike, never from clicks or watch time.' },
+  feel:    { name: 'Peace and beauty', help: 'How things leave you. Learned only from Uplifting and Draining.' },
   topics:  { name: 'Your topics',    help: 'The title or summary has one of your interests in it.' },
   claude:  { name: 'Claude’s picks', help: 'Found for you by the daily Claude run.' },
   trusted: { name: 'Trusted links',  help: 'People you follow shared a link to it.' },
@@ -24,7 +25,7 @@ export const KINDS = { video: 'Videos', podcast: 'Podcasts', article: 'Articles'
 
 const base = {
   order: 'score', learner: 'regression',
-  weights: { taste: 1.5, topics: 1, claude: 0.75, trusted: 0.75, small: 0.5, fresh: 0.75, crowd: 0, heat: -0.75 },
+  weights: { taste: 1.5, feel: 1.5, topics: 1, claude: 0.75, trusted: 0.75, small: 0.5, fresh: 0.75, crowd: 0, heat: -0.75 },
   mix: { video: 3, podcast: 1, article: 3, paper: 2, post: 2, report: 1 },
   halfLife: 7, maxAge: 60, perSource: 2, variety: 0.4, explore: 0.1, shorts: false,
 };
@@ -32,11 +33,12 @@ const recipe = (id, name, about, over = {}) => ({ ...base, id, name, about, ...o
 
 export const PRESETS = [
   recipe('balanced', 'Balanced', 'A bit of everything, with outrage turned down.'),
+  recipe('calm', 'Calm', 'Peace and beauty first, outrage pushed far down, no hurry about what’s new.', { weights: { feel: 2, heat: -2, fresh: 0.5 }, halfLife: 14 }),
   recipe('newest', 'Newest first', 'No algorithm. Everything gathered, in time order.', { order: 'newest' }),
   recipe('small', 'Small voices', 'People who post rarely, however few have noticed.', { weights: { small: 2, crowd: -1, fresh: 0.25 }, perSource: 1, maxAge: 180 }),
   recipe('trusted', 'Friends of friends', 'What the people you follow link to.', { weights: { trusted: 2, taste: 1, fresh: 0.25 }, maxAge: 90 }),
   recipe('papers', 'Paper hunt', 'Mostly research, matched to your topics and taste.', { weights: { topics: 1.5, fresh: 0.5 }, mix: { video: 1, paper: 8, article: 1, post: 0 }, perSource: 4, maxAge: 120 }),
-  recipe('engagement', 'Engagement machine', 'Popular and heated first. For comparison, not for daily use.', { weights: { taste: 0.5, topics: 0, claude: 0, trusted: 0, small: 0, fresh: 1, crowd: 2, heat: 1.5 }, halfLife: 2, variety: 0, explore: 0, perSource: 5 }),
+  recipe('engagement', 'Engagement machine', 'Popular and heated first. For comparison, not for daily use.', { weights: { taste: 0.5, feel: 0, topics: 0, claude: 0, trusted: 0, small: 0, fresh: 1, crowd: 2, heat: 1.5 }, halfLife: 2, variety: 0, explore: 0, perSource: 5 }),
 ];
 
 /** A recipe pasted from someone else: keep known settings only, within their limits. */
@@ -219,13 +221,13 @@ export function prepare(items) {
 // ---------------------------------------------------------------- the feed
 
 export function buildFeed(data, r, you, { now = Date.now(), size = 40, seed = new Date(now).toDateString() } = {}) {
-  const votes = you.votes ?? {}, hidden = new Set(you.hidden), blocked = new Set(you.blocked), muted = (you.muted ?? []).map(matcher), topics = (you.topics ?? []).map(t => [t, matcher(t)]);
+  const votes = you.votes ?? {}, feel = you.feel ?? {}, hidden = new Set(you.hidden), blocked = new Set(you.blocked), muted = (you.muted ?? []).map(matcher), topics = (you.topics ?? []).map(t => [t, matcher(t)]);
 
   // 1. Filter
   const dropped = { old: 0, muted: 0, hidden: 0, shorts: 0, kind: 0 };
   let pool = [];
   data.items.forEach((item, n) => {
-    const why = hidden.has(item.url) || votes[item.url]?.value < 0 ? 'hidden' : now - item.date > r.maxAge * DAY ? 'old' : item.short && !r.shorts ? 'shorts'
+    const why = hidden.has(item.url) || votes[item.url]?.value < 0 || feel[item.url]?.value < 0 ? 'hidden' : now - item.date > r.maxAge * DAY ? 'old' : item.short && !r.shorts ? 'shorts'
       : !(r.mix[item.kind] > 0) ? 'kind' : blocked.has(item.source) || muted.some(m => m.test(item.title) || m.test(item.desc ?? '')) ? 'muted' : null;
     if (why) dropped[why]++; else pool.push(n);
   });
@@ -237,11 +239,13 @@ export function buildFeed(data, r, you, { now = Date.now(), size = 40, seed = ne
   }
 
   // 2. Learn, then score: multiply each signal by its slider and add them up
-  const model = learn(r.learner, trainingSet(data, votes));
+  // Two learners of the same kind: one for what interests you, one for how things leave you.
+  const model = learn(r.learner, trainingSet(data, votes)), mood = learn(r.learner, trainingSet(data, feel));
   const scored = pool.map(n => {
     const item = data.items[n], parts = [];
     const add = (id, value, note) => { if (value && r.weights[id]) parts.push({ id, value, amount: value * r.weights[id], note }); };
     if (model) { const t = model(data.vectors[n], item.source); add('taste', t.value, t.because); }
+    if (mood) { const t = mood(data.vectors[n], item.source); add('feel', t.value, t.because); }
     const inTitle = topics.filter(([, m]) => m.test(item.title)), inText = topics.filter(([, m]) => !m.test(item.title) && m.test(item.desc ?? ''));
     add('topics', Math.min(1, inTitle.length + inText.length * 0.5), [...inTitle, ...inText].map(([t]) => t));
     if (item.pick) add('claude', 1, item.pick.why);
