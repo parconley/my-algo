@@ -51,7 +51,7 @@ function everything() {
   if (pool?.from !== store.items) {
     const all = new Map(store.items.map(i => [i.url, i]));
     for (const s of sources) for (const a of [...(answers.answers[s.id] ?? [])].reverse()) {
-      if (a.filled) { for (const i of a.items) all.set(i.url, { ...all.get(i.url), ...i }); continue; }
+      if (a.filled) { for (const i of a.items) all.set(i.url, { ...all.get(i.url), ...i, src: i.handle ? [...i.src, `x-${i.handle}`] : i.src }); continue; }
       if (a.sections) { const i = reportItem(s, a); all.set(i.url, i); continue; }
       for (const i of a.items) { const was = all.get(i.url); all.set(i.url, { ...i, ...was, src: [...new Set([...(was?.src ?? []), ...i.src])], pick: { ...i.pick, by: s.type === 'claude-person' ? s.name : undefined } }); }
     }
@@ -61,14 +61,33 @@ function everything() {
   }
   return pool.items;
 }
-const changedAt = () => store.at && Math.max(store.at, answers.at);
+const changedAt = () => store.at && Math.max(store.at, store.added ?? 0, answers.at);
 /** For each source: how much it gave, when it last had something, and whether it's failing. */
+/** Everyone who posts in your X list, as sources of their own. Someone you unfollow is a blocked name. */
+function people() {
+  const all = new Map();
+  for (const s of sources) for (const a of s.type === 'xlist' ? answers.answers[s.id] ?? [] : []) for (const i of a.items)
+    if (i.handle && !all.has(i.handle) && !you.blocked.includes(i.source)) all.set(i.handle, { id: `x-${i.handle}`, type: 'xperson', name: i.source, query: `@${i.handle}` });
+  return [...all.values()];
+}
+const known = id => sources.find(s => s.id === id) ?? people().find(s => s.id === id);
 function overview() {
-  const count = {}, last = {};
-  for (const i of everything()) for (const id of i.src ?? []) { count[id] = (count[id] ?? 0) + 1; if (!(last[id] > i.date) && !i.undated) last[id] = i.date; }
-  return sources.map(s => {
+  const count = {}, last = {}, newest = {}, pic = {}, votes = {}, first = {}, own = {};
+  for (const i of everything()) for (const id of i.src ?? []) {
+    count[id] = (count[id] ?? 0) + 1;
+    if (!(last[id] > i.date) && !i.undated) last[id] = i.date;
+    if (!i.found && !i.undated) { own[id] = (own[id] ?? 0) + 1; first[id] = Math.min(first[id] ?? Infinity, i.date); }
+    if (!i.found && !(newest[id]?.date >= i.date)) newest[id] = i;
+    if (i.img && !(pic[id]?.date >= i.date)) pic[id] = i;
+  }
+  for (const v of Object.values(you.votes)) for (const id of v.item?.src ?? []) { votes[id] ??= { liked: 0, of: 0 }; votes[id].of++; if (v.value > 0) votes[id].liked++; }
+  // How often it really posts: everything we have, over the time it covers.
+  const pace = id => own[id] > 2 ? (own[id] - 1) / Math.max(1, (last[id] - first[id]) / 6048e5) : undefined;
+  const brief = i => i && { title: i.title.slice(0, 160), url: i.url, kind: i.kind, date: i.date, undated: i.undated };
+  return [...sources, ...people()].map(s => {
     const a = answers.answers[s.id]?.[0];
-    return { ...s, ...(s.type.startsWith('claude-') ? {} : { query: undefined }), group: KINDS_OF_SOURCE[s.type]?.group, typeName: KINDS_OF_SOURCE[s.type]?.name, count: count[s.id] ?? 0, last: last[s.id],
+    return { ...s, ...(s.type.startsWith('claude-') ? {} : { query: undefined }), group: KINDS_OF_SOURCE[s.type]?.group ?? 'People on X', typeName: KINDS_OF_SOURCE[s.type]?.name ?? 'X', count: count[s.id] ?? 0, last: last[s.id],
+      newest: brief(newest[s.id]), perWeek: pace(s.id), pic: s.avatar ?? pic[s.id]?.img, votes: votes[s.id],
       error: answers.errors[s.id]?.message ?? store.report[s.id]?.error, ...(a ? { asked: a.at, title: a.title, dek: a.dek, what: a.what } : {}) };
   });
 }
@@ -88,14 +107,15 @@ const follow = (id, yes) => following = following.catch(() => {}).then(async () 
 });
 let progress = null, fresh = 0, lastSeen = 0;
 
-async function refresh() {
-  if (progress) return;
+/** Ask every source, or only the ones just added: asking 700 again for the sake of one is rude and slow. */
+async function refresh(asked = sources) {
+  if (progress || !asked.length) return;
   progress = { done: 0, total: 0 };
   try {
-    const { items, report } = await gather(sources, store.items, { people: Object.fromEntries(Object.entries(answers.answers).map(([id, a]) => [id, a[0]])), onProgress: (done, total) => { progress = { done, total }; } });
+    const { items, report } = await gather(asked, store.items, { people: Object.fromEntries(Object.entries(answers.answers).map(([id, a]) => [id, a[0]])), onProgress: (done, total) => { progress = { done, total }; } });
     const had = new Set(store.items.map(i => i.url));
     fresh = items.filter(i => !had.has(i.url)).length;
-    store = { at: Date.now(), items, report };
+    store = asked === sources ? { at: Date.now(), items, report } : { ...store, added: Date.now(), items, report: { ...store.report, ...report } };
     await save('items.json', store);
   } catch (e) { console.error('Refresh failed:', e); } finally { progress = null; }
 }
@@ -110,13 +130,13 @@ const api = {
   'GET /api/status': () => { lastSeen = Date.now(); return { at: changedAt(), progress, fresh }; },
   'GET /api/state': () => ({ at: changedAt(), you, total: everything().length, sources: overview() }),
   'GET /api/lab': () => lab(everything(), you),
-  'POST /api/feed': b => ({ feed: page({ items: everything(), you, sources }, { ...b, size: Math.min(Number(b.size) || 12, 100) }) }),
+  'POST /api/feed': b => ({ feed: page({ items: everything(), you, sources: [...sources, ...people()] }, { ...b, size: Math.min(Number(b.size) || 12, 100) }) }),
   'POST /api/watch': b => watch({ items: everything(), you, sources }, b),
   'POST /api/source': b => {
-    const s = sources.find(s => s.id === b.id);
+    const s = known(b.id);
     if (!s) throw new Error('That source is gone.');
     const { bio, what, places, at } = answers.answers[s.id]?.[0] ?? {};
-    return { source: overview().find(x => x.id === s.id), about: KINDS_OF_SOURCE[s.type]?.what, bio, what, places, at, total: fromSource(everything(), s).length };
+    return { source: overview().find(x => x.id === s.id), about: KINDS_OF_SOURCE[s.type]?.what ?? `${s.query} on X, from the list you follow`, bio, what, places, at, total: fromSource(everything(), s).length };
   },
   'POST /api/report': b => {
     const s = sources.find(s => s.id === b.id), a = answers.answers[b.id]?.find(a => a.at === Number(b.at));
@@ -125,7 +145,7 @@ const api = {
     return { report: a, item: reportItem(s, a), source: s, more };
   },
   'POST /api/read': async b => {
-    const i = item(b.url), s = sources.find(s => i.src?.includes(s.id) && ['blog', 'news', 'newsletter'].includes(s.type));
+    const i = item(b.url), s = sources.find(s => i.src?.includes(s.id) && ['blog', 'magazine', 'news', 'newsletter', 'forum'].includes(s.type));
     const more = everything().filter(x => x.source === i.source && x.url !== i.url && x.kind !== 'report').sort((x, y) => y.date - x.date).slice(0, 8);
     return { ...await read(i, s?.query), item: i, source: sources.find(s => i.src?.includes(s.id))?.id, more };
   },
@@ -141,7 +161,7 @@ const api = {
     return { img: i.img, desc: i.desc };
   },
   'POST /api/follow': b => follow(String(b.id), b.on === true),
-  'POST /api/refresh': () => { refresh(); return { ok: true }; },
+  'POST /api/refresh': () => { refresh(sources); return { ok: true }; },
   // The page only ever changes what you do on it. Topics, muted words and the rest are edited in the file.
   'POST /api/you': async b => {
     if ('hidden' in b) you.hidden = list(b.hidden, 20000);
@@ -184,7 +204,8 @@ http.createServer(async (req, res) => {
   } catch (e) { json(e.code === 'ENOENT' ? 404 : 400, { error: e.message }); }
 }).listen(PORT, '127.0.0.1', () => {
   console.log(`My Algo is at http://localhost:${PORT}`);
-  if (Date.now() - store.at > STALE) refresh();
+  const added = () => sources.filter(s => KINDS_OF_SOURCE[s.type]?.get && !store.report[s.id]);
+  refresh(Date.now() - store.at > STALE ? sources : added());
   // While the page is open, look for new things once an hour.
-  setInterval(async () => { await look().catch(e => console.error(e.message)); if (Date.now() - lastSeen < 3 * 60e3 && Date.now() - store.at > 36e5) refresh(); }, 60e3);
+  setInterval(async () => { await look().catch(e => console.error(e.message)); if (Date.now() - lastSeen < 3 * 60e3 && Date.now() - store.at > 36e5) refresh(); else refresh(added()); }, 60e3);
 });

@@ -11,7 +11,7 @@ If `data/you.json` has no `about`, this person is new. Ask what they're into and
 | They want | Do |
 |---|---|
 | Follow or drop something | `npm run sources -- add <type> <query>`, `npm run sources -- remove <id>`, `npm run sources` to list |
-| Get back something they unfollowed | Unfollow buttons in the app move the source to `data/unfollowed.json`. Move its entry back to `sources` in `data/sources.json` |
+| Get back something they unfollowed | People on X: take the name out of `blocked` in `data/you.json`. Everything else: Unfollow buttons in the app move the source to `data/unfollowed.json`. Move its entry back to `sources` in `data/sources.json` |
 | A report, a person, or a new search | `npm run sources -- add claude-report "<name>" "<question>" week`, then `npm run ask -- <id>` to run it now |
 | Their YouTube subscriptions | They export them at takeout.google.com (YouTube, subscriptions only), then `npm run sources -- import subscriptions.csv` |
 | Posts from an X list | X turns programs away. Add it with `add xlist <list address> "<name>"`, read the list in their own browser if you have browser tools, save `[{ id, handle, at, likes, replies, reposts, name }]` to a file, then `npm run sources -- fill <id> <file>`. The app looks up the text |

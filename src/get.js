@@ -3,11 +3,14 @@ import { plain, channelFeed } from './parse.js';
 
 const MAX_BYTES = 3e7;
 
-export async function get(url, as = 'text', headers = {}) {
+/** enough(text so far) may say when to stop reading a long feed. */
+export async function get(url, as = 'text', headers = {}, enough) {
   const res = await fetch(url, { headers: { 'user-agent': 'my-algo/0.1 (personal feed reader)', ...headers }, signal: AbortSignal.timeout(20000) });
   if (!res.ok) { await res.body?.cancel(); throw new Error(`HTTP ${res.status}`); }
-  const chunks = []; let size = 0;
-  for await (const c of res.body) { if ((size += c.length) > MAX_BYTES) throw new Error('too large'); chunks.push(c); }
+  const chunks = []; let size = 0, checked = 0;
+  for await (const c of res.body) { if ((size += c.length) > MAX_BYTES) throw new Error('too large'); chunks.push(c);
+    if (enough && size - checked > 5e5) { checked = size; if (enough(new TextDecoder().decode(Buffer.concat(chunks)))) break; }
+  }
   const text = new TextDecoder().decode(Buffer.concat(chunks));
   return as === 'json' ? JSON.parse(text) : text;
 }

@@ -57,3 +57,17 @@ test('picks rise in the feed by the weight you give them', () => {
   const data = prepare([item('plain'), item('zpicked', true)]), top = w => buildFeed(data, { ...PRESETS[0], explore: 0, weights: { claude: w } }, {}, { now }).feed[0].item.title;
   assert.equal(top(1), 'zpicked'); assert.equal(top(-1), 'plain');
 });
+
+test('a long podcast feed is cut only when the newest episodes come first', async () => {
+  const { hasNewest } = await import('../src/sources.js');
+  const show = days => days.map(d => `<item><pubDate>${new Date(Date.UTC(2026, 0, d)).toUTCString()}</pubDate></item>`).join('');
+  const up = Array.from({ length: 70 }, (_, n) => n + 1);
+  assert.equal(hasNewest(show([...up].reverse())), true);
+  assert.equal(hasNewest(show(up)), false);
+  assert.equal(hasNewest(show(up.slice(0, 30).reverse())), false);
+});
+
+test('an episode with no page of its own is known by its recording', () => {
+  const [i] = parseFeed('<rss><item><title>One</title><guid isPermaLink="false">gid://x/1</guid><enclosure url="https://a.test/1.mp3" type="audio/mpeg"/></item></rss>', { title: 'Show', url: 'https://a.test/feed' });
+  assert.equal(i.url, 'https://a.test/1.mp3');
+});

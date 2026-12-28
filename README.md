@@ -62,9 +62,10 @@ Every source is the same thing: a standing question that returns items, `{ id, t
 |---|---|
 | Watch | YouTube channels, Letterboxd diaries |
 | Listen | Podcasts |
-| Read | Newsletters, blogs, news: anything with a feed |
+| Read | Magazines, newsletters, blogs, news: anything with a feed. Journals by name, through Crossref |
 | Study | arXiv, Europe PMC, Hugging Face papers, GitHub |
-| Talk | Hacker News, Lobsters, Bluesky, Mastodon, Stack Exchange, Are.na |
+| Forums | Hacker News, Lobsters, Stack Exchange, LessWrong and other forums with a feed |
+| Posts | Bluesky, Mastodon, Are.na, an X list |
 | Asked of Claude | Finds, reports, people |
 
 The last group needs Claude Code and counts toward your Claude usage. **Finds** are about a dozen things chosen for you. A **report** answers a question with references. A **person** gathers everything by and about someone. Claude gets web search and nothing else, and every link is opened before you see it.

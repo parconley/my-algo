@@ -81,8 +81,10 @@ export function parseFeed(xml, feed) {
     const e = m[2];
     const links = [...e.matchAll(/<link\b[^>]*>/gi)].map(l => l[0]).filter(l => /href=/i.test(l));
     const alt = links.find(l => /rel=["']alternate/i.test(l)) ?? links.find(l => !/rel=/i.test(l));
-    let raw = alt ? attr(alt, 'href') : tag(e, 'link') || tag(e, 'guid');
-    try { raw = new URL(raw, feed.url).href; } catch { continue; }
+    const full = u => { try { return u && new URL(u, feed.url).href; } catch { return null; } };
+    // Some podcast episodes have no page of their own, only a recording.
+    const raw = [alt && attr(alt, 'href'), tag(e, 'link'), tag(e, 'guid'), attr(e.match(/<enclosure\b[^>]*>/i)?.[0] ?? '', 'url')].map(full).find(u => u && canonical(u));
+    if (!raw) continue;
     const url = canonical(raw), title = plain(tag(e, 'title'));
     if (!url || !title) continue;
     const html = tag(e, 'content:encoded') || tag(e, 'content') || tag(e, 'description') || tag(e, 'summary') || tag(e, 'media:description');

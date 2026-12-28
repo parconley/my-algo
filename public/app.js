@@ -52,16 +52,18 @@ const on = {
     const { savedAt, ...item } = i;
     if (again) delete votes[i.url]; else votes[i.url] = { value, title: i.title, source: i.source, at: Date.now(), item };
     save(); paint(i.url);
-    const card = cardFor(i), tweet = i.platform === 'x' && i.url.split('/').pop();
+    const tweet = i.platform === 'x' && i.url.split('/').pop();
     if (again) { toast(value > 0 ? 'Like removed.' : 'Dislike removed.'); if (ranked()) redeal(); return; }
     if (value > 0) {
       const onX = tweet && el('a', { href: `https://x.com/intent/like?tweet_id=${tweet}`, target: '_blank', rel: 'noopener' }, 'Like it on X too');
       toast(ranked() ? 'Liked. More like this coming up.' : 'Liked.', onX);
       if (ranked()) redeal(i.url);
-    } else if (card && ranked()) {
-      fold(card, 'You’ll see less like this.', () => { if (before) votes[i.url] = before; else delete votes[i.url]; save(); paint(i.url); redeal(); }, i);
-      redeal();
-    } else toast('Disliked. You’ll see less like this.');
+    } else {
+      // The card stays where it is. Only what comes after it changes.
+      const s = followed(i);
+      toast('Disliked. You’ll see less like this.', s && followButton(s, true));
+      if (ranked()) redeal();
+    }
   },
   keep(i) {
     const { saved } = state.you;
@@ -81,7 +83,9 @@ const BROAD = ['hackernews', 'lobsters', 'trending', 'huggingface', 'arxiv', 'eu
 /** The person or publication behind an item, if you follow them. */
 const followed = i => { const all = state.sources.filter(s => i.src?.includes(s.id) && !s.type.startsWith('claude-') && !BROAD.includes(s.type)); return all.find(s => s.name === i.source) ?? all[0]; };
 async function follow(s, yes) {
-  await api('follow', { id: s.id, on: yes });
+  // People in your X list aren't sources of their own, so unfollowing one means never showing them.
+  if (s.type === 'xperson') { const { you } = state; you.blocked = you.blocked.filter(n => n !== s.name); if (!yes) you.blocked.push(s.name); save(); await flush(); }
+  else await api('follow', { id: s.id, on: yes });
   await load(); kept = null;
   const undo = el('button', { onclick: () => follow(s, true).then(() => dispatchEvent(new CustomEvent('followed', { detail: s.id })), e => toast(e.message)) }, 'Undo');
   if (yes) toast(`Following ${s.name} again.`); else toast(`Unfollowed ${s.name}.`, undo);
@@ -94,7 +98,7 @@ function followButton(s, named) {
     try { await follow(s, !yes); yes = !yes; draw(); } catch (e) { toast(e.message); }
     b.disabled = false;
   } });
-  const draw = () => { const word = yes ? 'Unfollow' : 'Follow'; b.textContent = named ? `${word} ${s.name}` : word; b.setAttribute('aria-label', `${word} ${s.name}`); b.classList.toggle('off', !yes); b.closest('.srcrow')?.classList.toggle('gone', !yes); };
+  const draw = () => { const word = yes ? 'Unfollow' : 'Follow'; b.textContent = named ? `${word} ${s.name}` : word; b.setAttribute('aria-label', `${word} ${s.name}`); b.classList.toggle('off', !yes); b.closest('.tile')?.classList.toggle('gone', !yes); };
   addEventListener('followed', e => { if (e.detail === s.id && b.isConnected) { yes = true; draw(); } });
   draw(); return b;
 }
@@ -160,25 +164,71 @@ $('#search').onsubmit = e => { e.preventDefault(); const q = $('#search input').
 
 // ---------------------------------------------------------------- sources
 
-const ORDER = ['Asked of Claude', 'Blogs', 'Watch', 'Listen', 'Newsletters', 'Study', 'Talk', 'News'];
+// What you do with it comes first; where it was published comes second.
+const MEDIUMS = {
+  watch: { name: 'Watch', groups: ['Watch'], about: 'YouTube channels you follow.' },
+  listen: { name: 'Listen', groups: ['Listen'], about: 'Podcasts you follow.' },
+  read: { name: 'Read', groups: ['Magazines', 'Journals', 'Newsletters', 'Blogs', 'News'], about: 'Magazines, journals, newsletters, blogs and news.' },
+  study: { name: 'Study', groups: ['Study'], about: 'New papers and code on your topics.' },
+  forums: { name: 'Forums', groups: ['Forums'], about: 'Communities where people discuss things.' },
+  posts: { name: 'Posts', groups: ['People on X', 'Lists and other places'], about: 'Short posts from people and lists you follow.' },
+  ask: { name: 'Ask', groups: ['Asked of Claude'], about: 'Questions Claude keeps answering for you.' },
+};
+const mediumOf = s => Object.keys(MEDIUMS).find(m => MEDIUMS[m].groups.includes(s.group)) ?? 'read';
 const EVERY = { day: 'Every morning', week: 'Every week', once: 'Once' };
 const FILLED = ['xlist'];
 const count = s => s.error && !s.count ? 'Not answering' : s.count ? plural(s.count, 'thing') : 'Nothing yet';
 
-function drawSources() {
+const FEW = 12, QUIET = 120 * 864e5;
+const isQuiet = s => mediumOf(s) !== 'ask' && !(s.last > Date.now() - QUIET);
+function rhythm(n) {
+  if (!n) return '';
+  const [k, per] = n >= 10 ? [n / 7, 'day'] : n >= 0.8 ? [n, 'week'] : n >= 0.2 ? [n * 4.3, 'month'] : [n * 52, 'year'];
+  return `about ${Math.max(1, Math.round(k))} a ${per}`;
+}
+const facts = s => [s.newest && when(s.newest), rhythm(s.perWeek), s.votes && `you liked ${s.votes.liked} of ${s.votes.of}`].filter(Boolean).join(' · ');
+
+/** One source, drawn the way its medium looks: a face, a cover, a front page, or a headline. */
+function tile(s) {
+  const look = { Watch: 'face-tile', 'People on X': 'face-tile', Listen: 'cover-tile', Magazines: 'mag-tile', Journals: 'mag-tile' }[s.group] ?? 'line-tile', href = `#source/${s.id}`;
+  const art = look !== 'line-tile' && el('a', { className: 'art', href, tabIndex: -1, ariaHidden: 'true' }, el('span', {}, look === 'mag-tile' ? s.name : s.name.replace(/^the /i, '')[0]),
+    !s.pic && s.group === 'Magazines' && scene(s.name), s.pic && el('img', { src: s.pic, alt: '', loading: 'lazy', referrerPolicy: 'no-referrer', onerror: e => e.target.remove() }));
+  return el('div', { className: `tile ${look}` }, art, el('div', { className: 'says' },
+    el('a', { className: 'name', href }, ['Study', 'Lists and other places', 'Forums'].includes(s.group) && !['trending', 'forum'].includes(s.type) && s.name !== s.typeName ? `${s.typeName}: ${s.name}` : s.name),
+    s.newest ? el('a', { className: 'latest', href: wayIn(s.newest) }, s.newest.title) : el('span', { className: 'latest' }, s.error ? 'Not answering right now' : 'Nothing yet'),
+    el('span', { className: 'fine' }, facts(s))), followButton(s));
+}
+
+let finding = '';
+function drawSources(tab) {
+  if (!MEDIUMS[tab]) tab = MEDIUMS[prefs.get('medium')] ? prefs.get('medium') : 'watch';
+  if (prefs.get('medium') !== tab) { prefs.set('medium', tab); finding = ''; }
   root.className = 'wide';
-  const groups = Object.groupBy(state.sources, s => s.group);
+  const m = MEDIUMS[tab], here = state.sources.filter(s => mediumOf(s) === tab), list = el('div', {});
+  // The ones you like most, then whoever posted last.
+  const rank = s => (s.votes ? 2 * s.votes.liked - s.votes.of : 0), sorted = l => l.toSorted((a, b) => rank(b) - rank(a) || (b.last ?? 0) - (a.last ?? 0));
+  const grid = l => el('div', { className: tab === 'ask' ? 'asks' : `tiles of-${l[0].group.toLowerCase().replaceAll(' ', '-')}` }, l.map(tab === 'ask' ? askTile : tile));
+  const shelf = (g, all) => {
+    const l = sorted(all), few = l.length > FEW * 1.5 ? l.slice(0, FEW) : l, box = el('div', {}, grid(few));
+    return el('section', { className: 'shelf' }, m.groups.length > 1 && el('h2', {}, g), box,
+      few.length < l.length && el('button', { className: 'more', onclick: e => { box.replaceChildren(grid(l.toSorted((a, b) => a.name.localeCompare(b.name)))); e.target.remove(); } }, `Show all ${l.length}`));
+  };
+  const fill = () => {
+    const q = finding.trim().toLowerCase();
+    if (q) { const hits = here.filter(s => s.name.toLowerCase().includes(q)); return list.replaceChildren(...(hits.length ? m.groups.map(g => hits.filter(s => s.group === g)).filter(l => l.length).map(l => el('section', { className: 'shelf' }, m.groups.length > 1 && el('h2', {}, l[0].group), grid(sorted(l).slice(0, 60)))) : [el('p', {}, `Nothing called “${finding.trim()}” in ${m.name}.`)])); }
+    const quiet = here.filter(isQuiet), awake = here.filter(s => !isQuiet(s));
+    list.replaceChildren(...m.groups.map(g => [g, awake.filter(s => s.group === g)]).filter(([, l]) => l.length).map(([g, l]) => shelf(g, l)),
+      ...(quiet.length ? [el('details', { className: 'quiet' }, el('summary', {}, `Nothing lately (${quiet.length})`), el('div', { className: 'tiles' }, quiet.toSorted((a, b) => a.name.localeCompare(b.name)).map(s => tile({ ...s, group: 'Blogs' }))))] : []));
+  };
   const mine = [['saved', 'Saved', Object.keys(state.you.saved).length], ['liked', 'Liked', Object.values(state.you.votes).filter(v => v.value > 0).length], ['disliked', 'Disliked', Object.values(state.you.votes).filter(v => v.value < 0).length]];
-  const row = s => el('div', { className: 'srcrow' }, el('a', { className: 'src', href: `#source/${s.id}` }, el('b', {}, s.name), el('span', {}, s.typeName), el('span', { className: s.error && !s.count ? 'bad' : '' }, count(s))), followButton(s));
   root.replaceChildren(
-    el('header', { className: 'lede' }, el('h1', {}, 'Sources'), el('p', {}, `Everything in your feed comes from one of these ${state.sources.length}. Each is a question asked over and over: what’s new from this person, on this topic, in this place? To add one, tell Claude.`)),
-    ...ORDER.filter(g => groups[g]).map(g => {
-      const list = groups[g], few = list.length > 40 ? list.toSorted((a, b) => (b.last ?? 0) - (a.last ?? 0)).slice(0, 16) : list;
-      const box = el('div', { className: g === ORDER[0] ? 'asks' : 'rows' }, g === ORDER[0] ? list.map(askTile) : few.map(row));
-      return el('section', { className: 'shelf' }, el('h2', {}, g), box,
-        few.length < list.length && el('button', { className: 'more', onclick: e => { box.replaceChildren(...list.toSorted((a, b) => a.name.localeCompare(b.name)).map(row)); e.target.remove(); } }, `Show all ${list.length}`));
-    }),
-    el('section', { className: 'shelf' }, el('h2', {}, 'Yours'), el('div', { className: 'rows' }, mine.map(([id, name, n]) => el('a', { className: 'src', href: `#${id}` }, el('b', {}, name), el('span', {}), el('span', {}, n ? plural(n, 'thing') : 'Nothing yet'))))));
+    el('header', { className: 'lede sources' }, el('h1', {}, 'Sources'), el('p', {}, 'Everything in For you comes from here. To add something, tell Claude.'),
+      el('p', { className: 'fine mine' }, mine.map(([id, name, n]) => el('a', { href: `#${id}` }, `${name} ${n}`)))),
+    el('nav', { className: 'mediums', 'aria-label': 'Kinds of source' }, Object.entries(MEDIUMS).map(([id, x]) => el('a', { href: `#sources/${id}`, ...(id === tab ? { 'aria-current': 'page' } : {}) }, x.name, el('span', {}, state.sources.filter(s => mediumOf(s) === id).length)))),
+    el('div', { className: 'about-medium' }, el('p', {}, m.about), here.length > FEW * 1.5 && el('input', { type: 'search', placeholder: `Find in ${m.name}`, 'aria-label': `Find in ${m.name}`, value: finding, oninput: e => { finding = e.target.value; fill(); } })),
+    list);
+  fill();
+  root.querySelector('.mediums [aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
 }
 /** A question for Claude. A report opens straight to the newest one. */
 function askTile(s) {
@@ -196,7 +246,7 @@ async function drawSource(id) {
   if (mine !== run) return;
   const person = s.type === 'claude-person';
   startList(el('header', { className: person ? 'lede person' : 'lede' }, person && face(s.name),
-    el('div', {}, el('span', { className: 'kicker' }, s.typeName), el('h1', {}, s.name),
+    el('div', {}, el('a', { className: 'kicker', href: `#sources/${mediumOf(s)}` }, s.typeName), el('h1', {}, s.name),
       person ? [r.what && el('p', { className: 'what' }, r.what), r.bio && el('p', {}, r.bio), r.places?.length && el('p', { className: 'places' }, r.places.map(p => el('a', { href: p.url, target: '_blank', rel: 'noopener' }, p.name)))]
         : el('p', {}, s.query || `${r.about}.`),
       el('p', { className: 'fine' }, [count({ ...s, count: r.total }), EVERY[s.every], r.at && `${FILLED.includes(s.type) ? 'read' : 'asked'} ${age(r.at)}`].filter(Boolean).join(' · ')),
@@ -352,7 +402,7 @@ function route() {
   }
   state.fresh = false; scrollTo(0, 0);
   const failed = e => root.replaceChildren(el('p', { className: 'lede' }, e.message));
-  if (view === 'sources') return drawSources();
+  if (view === 'sources') return drawSources(id);
   if (view === 'source') return drawSource(id).catch(failed);
   if (view === 'report') return drawReport(id, at).catch(failed);
   if (view === 'read') return drawRead(id).catch(failed);
@@ -383,7 +433,7 @@ async function watchStatus() {
     if (s.at !== state.at) {
       await load();
       if (first) route();
-      else if (state.view === 'sources') drawSources();
+      else if (state.view === 'sources') drawSources(state.id);
       else if (ranked()) toast('There’s something new.', el('button', { onclick: () => { $('#toast').replaceChildren(); $('#logo').onclick(); } }, 'Show me'));
     }
     if (s.progress) return setTimeout(watchStatus, 1500);
