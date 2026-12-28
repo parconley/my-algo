@@ -56,3 +56,9 @@ test('a video opens with Up next in every preset, newest first included', async 
   const you = { votes: {}, hidden: [], topics: [], muted: [], blocked: [], saved: {} };
   for (const recipe of PRESETS) assert.equal(watch({ items, you }, { id: 'one', recipe }).next.length, 2, recipe.id);
 });
+
+test('For you does not repeat what it has already shown, and you can still find it', () => {
+  const [first] = ask(you()), y = { ...you(), shown: { [first.item.url]: 5 } };
+  assert.ok(!ask(y).some(f => f.item.url === first.item.url));
+  assert.deepEqual(ask(y, { view: 'shown' }).map(f => f.item.url), [first.item.url]);
+});

@@ -146,6 +146,21 @@ const ask = async extra => { await flush(); return api('feed', { view: state.vie
 const ghosts = n => Array.from({ length: n }, () => el('div', { className: 'ghost', 'aria-hidden': 'true' }));
 const clearGhosts = () => document.querySelectorAll('.ghost').forEach(g => g.remove());
 const hasList = () => Boolean($('#list'));
+// Once a card has been on your screen for a second, For you won't bring it back the next time you load it.
+const looked = new Set(); let lookedTimer;
+function sendLooked() { clearTimeout(lookedTimer); if (looked.size) navigator.sendBeacon('/api/shown', new Blob([JSON.stringify({ urls: [...looked].slice(0, 200) })], { type: 'application/json' })); looked.clear(); }
+addEventListener('pagehide', sendLooked);
+const wait = c => { c.wait = setTimeout(() => {
+  if (!c.isConnected) return;
+  if (document.hidden) return wait(c); // open in a tab you haven't looked at yet
+  looking.unobserve(c); looked.add(c.dataset.url); clearTimeout(lookedTimer); lookedTimer = setTimeout(sendLooked, 300);
+}, 1000); };
+const looking = new IntersectionObserver(all => {
+  for (const { target: c, isIntersecting, intersectionRatio: part, intersectionRect: r } of all) {
+    clearTimeout(c.wait);
+    if (isIntersecting && (part >= 0.5 || r.height > innerHeight / 2)) wait(c);
+  }
+}, { threshold: [0, 0.1, 0.25, 0.5] });
 
 function startList(...above) {
   run++; busy = false; done = false; lost = 0; state.shown = new Set();
@@ -161,9 +176,9 @@ async function more(like) {
     const { feed } = await ask({ like });
     if (mine !== run) return;
     clearGhosts();
-    for (const f of feed) if (!state.shown.has(f.item.url)) { state.shown.add(f.item.url); $('#list').append(drawCard(f, on)); paint(f.item.url); }
+    for (const f of feed) if (!state.shown.has(f.item.url)) { state.shown.add(f.item.url); const c = drawCard(f, on); $('#list').append(c); paint(f.item.url); if (ranked()) looking.observe(c); }
     done = feed.length < 12;
-    if (done) $('#end').textContent = !state.at ? 'Getting everything for the first time. This takes about a minute.' : state.shown.size ? 'That’s everything.' : state.query ? 'Nothing matches that.' : 'Nothing here yet.';
+    if (done) $('#end').textContent = !state.at ? 'Getting everything for the first time. This takes about a minute.' : state.shown.size ? (ranked() ? 'That’s everything new.' : 'That’s everything.') : state.query ? 'Nothing matches that.' : 'Nothing here yet.';
   } catch (e) { if (mine === run) { failed = true; clearGhosts(); $('#end').textContent = `Couldn’t load this: ${e.message}`; } }
   finally { if (mine === run) { busy = false; if (!failed) fill(); } }
 }
@@ -238,7 +253,7 @@ function drawSources(tab) {
     list.replaceChildren(...m.groups.map(g => [g, awake.filter(s => s.group === g)]).filter(([, l]) => l.length).map(([g, l]) => shelf(g, l)),
       ...(quiet.length ? [el('details', { className: 'quiet' }, el('summary', {}, `Nothing lately (${quiet.length})`), el('div', { className: 'tiles' }, quiet.toSorted((a, b) => a.name.localeCompare(b.name)).map(s => tile({ ...s, group: 'Blogs' }))))] : []));
   };
-  const mine = [['saved', 'Saved', Object.keys(state.you.saved).length], ['liked', 'Liked', Object.values(state.you.votes).filter(v => v.value > 0).length], ['uplifting', 'Uplifting', Object.values(state.you.feel).filter(v => v.value > 0).length], ['disliked', 'Disliked', Object.values(state.you.votes).filter(v => v.value < 0).length]];
+  const mine = [['saved', 'Saved', Object.keys(state.you.saved).length], ['liked', 'Liked', Object.values(state.you.votes).filter(v => v.value > 0).length], ['uplifting', 'Uplifting', Object.values(state.you.feel).filter(v => v.value > 0).length], ['disliked', 'Disliked', Object.values(state.you.votes).filter(v => v.value < 0).length], ['shown', 'Shown before', '']];
   root.replaceChildren(
     el('header', { className: 'lede sources' }, el('h1', {}, 'Sources'), el('p', {}, 'Everything in For you comes from here. To add something, tell Claude.'),
       el('p', { className: 'fine mine' }, mine.map(([id, name, n]) => el('a', { href: `#${id}` }, `${name} ${n}`)))),
@@ -401,7 +416,7 @@ function ended() {
 
 let kept = null, lastScroll = 0; // the page you came from, so Back puts you where you were
 addEventListener('scroll', () => { if (hasList()) lastScroll = scrollY; }, { passive: true });
-const VIEWS = ['home', 'sources', 'source', 'algo', 'report', 'read', 'watch', 'saved', 'liked', 'uplifting', 'disliked', 'find'];
+const VIEWS = ['home', 'sources', 'source', 'algo', 'report', 'read', 'watch', 'saved', 'liked', 'uplifting', 'disliked', 'shown', 'find'];
 
 function route() {
   // The app was updated while this page was open: load the new page on your next click.
@@ -414,7 +429,7 @@ function route() {
   Object.assign(state, { view: view === 'find' ? 'home' : view, id, here, query: view === 'find' ? id : '' });
   $('#search input').value = state.query;
   document.body.dataset.view = view;
-  const section = ['sources', 'source', 'saved', 'liked', 'uplifting', 'disliked', 'report'].includes(view) ? '#sources' : view === 'algo' ? '#algo' : '#home';
+  const section = ['sources', 'source', 'saved', 'liked', 'uplifting', 'disliked', 'shown', 'report'].includes(view) ? '#sources' : view === 'algo' ? '#algo' : '#home';
   for (const a of document.querySelectorAll('#top nav a')) a.hash === section ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
   if (kept?.here === here && kept.nodes.length > 1 && !state.fresh) {
     root.className = 'column'; root.replaceChildren(...kept.nodes); Object.assign(state, { shown: kept.shown }); done = kept.done; busy = false; clearGhosts();
@@ -428,7 +443,7 @@ function route() {
   if (view === 'read') return drawRead(id).catch(failed);
   if (view === 'watch') return drawWatch(id);
   if (view === 'algo') return algo().catch(failed);
-  const title = view === 'find' ? `“${id}”` : { saved: 'Saved', liked: 'Liked', uplifting: 'Uplifting', disliked: 'Disliked' }[view];
+  const title = view === 'find' ? `“${id}”` : { saved: 'Saved', liked: 'Liked', uplifting: 'Uplifting', disliked: 'Disliked', shown: 'Shown before' }[view];
   startList(title && el('header', { className: 'lede' }, el('h1', {}, title)));
 }
 async function algo() {

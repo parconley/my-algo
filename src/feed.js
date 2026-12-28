@@ -18,7 +18,7 @@ export function fromSource(items, s) {
   return items.filter(i => i.src?.includes(s.id) || named(i)).sort((a, b) => b.date - a.date);
 }
 
-/** view: home, source (with id), saved, liked, disliked, uplifting. A search looks at everything. */
+/** view: home, source (with id), saved, liked, disliked, uplifting, shown (what For you already showed). A search looks at everything. */
 export function page({ items, you, sources = [] }, { view = 'home', id, query = '', recipe, skip = [], seen = [], size = 12, like }) {
   const skipped = new Set(skip), plain = list => list.filter(i => !skipped.has(i.url)).slice(0, size).map(item => ({ item }));
   if (query) {
@@ -27,15 +27,16 @@ export function page({ items, you, sources = [] }, { view = 'home', id, query = 
   }
   if (view === 'source') { const s = sources.find(s => s.id === id); return s ? plain(fromSource(items, s)) : []; }
   if (view === 'saved') return plain(Object.values(you.saved).sort((a, b) => b.savedAt - a.savedAt));
-  const data = prepared(items), r = cleanRecipe(recipe);
+  const data = prepared(items), r = cleanRecipe(recipe), before = Object.keys(you.shown ?? {});
+  if (view === 'shown') return plain(before.sort((a, b) => you.shown[b] - you.shown[a]).map(u => items[data.index.get(u)]).filter(Boolean));
   if (['liked', 'disliked', 'uplifting'].includes(view)) return plain(Object.entries((view === 'uplifting' ? you.feel : you.votes) ?? {}).filter(([, v]) => v.value === (view === 'disliked' ? -1 : 1)).sort((a, b) => b[1].at - a[1].at)
     .map(([url, v]) => items[data.index.get(url)] ?? v.item).filter(Boolean));
 
-  const out = new Set([...you.hidden, ...skip, ...seen, ...(you.blocked ?? [])]);
+  const out = new Set([...you.hidden, ...skip, ...seen, ...before, ...(you.blocked ?? [])]);
   // The top of the page: what Claude just brought back, mixed in with your own ranking.
   const lead = skip.length || like ? [] : items.filter(i => i.pick?.at > Date.now() - 3 * DAY && !you.votes[i.url] && !you.feel?.[i.url] && !out.has(i.url) && !out.has(i.source)).sort((a, b) => b.pick.at - a.pick.at);
   const reports = lead.filter(i => i.kind === 'report').slice(0, 3), finds = lead.filter(i => i.kind !== 'report').slice(0, size / 2);
-  const feed = buildFeed(data, r, { ...you, hidden: [...you.hidden, ...skip, ...seen, ...[...reports, ...finds].map(i => i.url)] }, { size }).feed;
+  const feed = buildFeed(data, r, { ...you, hidden: [...you.hidden, ...skip, ...seen, ...before, ...[...reports, ...finds].map(i => i.url)] }, { size }).feed;
   if (lead.length) {
     const mixed = reports.slice(0, 1).map(item => ({ item })), rest = reports.slice(1);
     for (let n = 0; mixed.length < size && (n < finds.length || n < feed.length); n++) {

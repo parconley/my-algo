@@ -165,6 +165,7 @@ function because(f) {
   const p = (f.parts ?? []).filter(p => p.amount > 0.05 && ['taste', 'feel', 'topics'].includes(p.id)).sort((a, b) => b.amount - a.amount)[0];
   if (p?.id === 'feel') return p.note.some(([w, x]) => w === `from:${f.item.source}` && x > 0) ? `${f.item.source} has lifted you before` : 'Like other things you found uplifting';
   if (p?.id === 'taste' && p.note.some(([w, x]) => w === `from:${f.item.source}` && x > 0)) return `Because you liked something else from ${f.item.source}`;
+  if (p?.id === 'taste') return 'Close to things you’ve liked';
   return p ? note(p, f.item) : null;
 }
 /** Where you add your own words. You join in there, with the account you already have. */

@@ -44,6 +44,8 @@ async function look() {
   await reread('you.json', v => { you = { votes: {}, feel: {}, hidden: [], topics: [], muted: [], blocked: [], recipes: [], saved: {}, current: null, ...v }; });
 }
 await look();
+/** What For you has already put in front of you, and when. It isn't used to guess your taste, only to not repeat itself. */
+let shown = await load('shown.json', {});
 
 const reportItem = (s, a) => ({ url: `report:${s.id}/${a.at}`, title: a.title, desc: a.dek, kind: 'report', source: s.name, date: a.at, linkedBy: [], src: [s.id], refs: a.refs.length, pick: { at: a.at } });
 /** Everything gathered, plus everything Claude answered. */
@@ -132,8 +134,15 @@ const api = {
   'GET /api/status': async () => { lastSeen = Date.now(); return { at: changedAt(), progress, fresh, version: await version() }; },
   'GET /api/state': () => ({ at: changedAt(), you, total: everything().length, sources: overview() }),
   'GET /api/lab': () => lab(everything(), you),
-  'POST /api/feed': b => ({ feed: page({ items: everything(), you, sources: [...sources, ...people()] }, { ...b, size: Math.min(Number(b.size) || 12, 100) }) }),
-  'POST /api/watch': b => watch({ items: everything(), you, sources }, b),
+  'POST /api/feed': b => ({ feed: page({ items: everything(), you: { ...you, shown }, sources: [...sources, ...people()] }, { ...b, size: Math.min(Number(b.size) || 12, 100) }) }),
+  'POST /api/watch': b => watch({ items: everything(), you: { ...you, shown }, sources }, b),
+  'POST /api/shown': async b => {
+    for (const u of list(b.urls, 200)) shown[u] = Date.now();
+    // Nothing older than a year can be in the feed, so there's no need to remember longer.
+    for (const u in shown) if (Date.now() - shown[u] > 366 * 864e5) delete shown[u];
+    await save('shown.json', shown);
+    return { ok: true };
+  },
   'POST /api/source': b => {
     const s = known(b.id);
     if (!s) throw new Error('That source is gone.');

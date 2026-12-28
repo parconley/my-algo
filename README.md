@@ -82,7 +82,7 @@ X charges programs to read lists, so an X list has to be read in your own browse
 
 Every post you follow links to other things. My Algo reads those links as recommendations, so an essay two of your favorite writers both linked to rises. A few random picks cover what your sources would never mention.
 
-It learns only from your votes (Like, Dislike, Uplifting, Draining), never from clicks or watch time. Your data stays in `data/`, which Git ignores. Pictures, videos and X posts load from the sites that host them, so those sites can see that you looked. When you open an article, its address is looked up on Hacker News to find a discussion.
+It learns only from your votes (Like, Dislike, Uplifting, Draining), never from clicks or watch time. It does remember which cards it has shown you, only so that For you is new each time you load it. Those are listed under Sources, Shown before. Your data stays in `data/`, which Git ignores. Pictures, videos and X posts load from the sites that host them, so those sites can see that you looked. When you open an article, its address is looked up on Hacker News to find a discussion.
 
 ## Where things are
 
