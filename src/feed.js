@@ -1,0 +1,73 @@
+// Turns "what page am I on" into a list of items. The ranking itself is in public/algo.js.
+import { buildFeed, prepare, similarity, cleanRecipe } from '../public/algo.js';
+
+const DAY = 864e5;
+let cache = { items: null };
+/** The slow part (word vectors) is only redone when there are new items. */
+export function prepared(items) {
+  if (cache.items !== items) cache = { items, data: prepare(items) };
+  return cache.data;
+}
+
+const textOf = i => `${i.title} ${i.desc ?? ''} ${i.source} ${i.authors ?? ''}`.toLowerCase();
+const mentions = name => { const t = new RegExp(`(?<![\\p{L}\\p{N}])${name.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'u'); return i => t.test(textOf(i)); };
+
+/** Everything one source gave you. For a person, that includes anything else that names them. */
+export function fromSource(items, s) {
+  const named = s.type === 'claude-person' ? mentions(s.name) : () => false;
+  return items.filter(i => i.src?.includes(s.id) || named(i)).sort((a, b) => b.date - a.date);
+}
+
+/** view: home, source (with id), saved, liked, disliked. A search looks at everything. */
+export function page({ items, you, sources = [] }, { view = 'home', id, query = '', recipe, skip = [], seen = [], size = 12, like }) {
+  const skipped = new Set(skip), plain = list => list.filter(i => !skipped.has(i.url)).slice(0, size).map(item => ({ item }));
+  if (query) {
+    const ws = query.toLowerCase().split(/\s+/).filter(Boolean), inTitle = i => ws.every(w => i.title.toLowerCase().includes(w));
+    return plain(items.filter(i => { const t = textOf(i); return ws.every(w => t.includes(w)); }).sort((a, b) => inTitle(b) - inTitle(a) || b.date - a.date));
+  }
+  if (view === 'source') { const s = sources.find(s => s.id === id); return s ? plain(fromSource(items, s)) : []; }
+  if (view === 'saved') return plain(Object.values(you.saved).sort((a, b) => b.savedAt - a.savedAt));
+  const data = prepared(items), r = cleanRecipe(recipe);
+  if (view === 'liked' || view === 'disliked') return plain(Object.entries(you.votes).filter(([, v]) => v.value === (view === 'liked' ? 1 : -1)).sort((a, b) => b[1].at - a[1].at)
+    .map(([url, v]) => items[data.index.get(url)] ?? v.item).filter(Boolean));
+
+  const out = new Set([...you.hidden, ...skip, ...seen, ...(you.blocked ?? [])]);
+  // The top of the page: what Claude just brought back, mixed in with your own ranking.
+  const lead = skip.length || like ? [] : items.filter(i => i.pick?.at > Date.now() - 3 * DAY && !you.votes[i.url] && !out.has(i.url) && !out.has(i.source)).sort((a, b) => b.pick.at - a.pick.at);
+  const reports = lead.filter(i => i.kind === 'report').slice(0, 3), finds = lead.filter(i => i.kind !== 'report').slice(0, size / 2);
+  const feed = buildFeed(data, r, { ...you, hidden: [...you.hidden, ...skip, ...seen, ...[...reports, ...finds].map(i => i.url)] }, { size }).feed;
+  if (lead.length) {
+    const mixed = reports.slice(0, 1).map(item => ({ item })), rest = reports.slice(1);
+    for (let n = 0; mixed.length < size && (n < finds.length || n < feed.length); n++) {
+      if (finds[n]) mixed.push({ item: finds[n] });
+      if (feed[n]) mixed.push(feed[n]);
+      if (n % 2 && rest.length) mixed.push({ item: rest.shift() });
+    }
+    return mixed.slice(0, size);
+  }
+  const at = data.index.get(like);
+  if (at === undefined) return feed;
+  // You just liked something: lead with the two closest things you haven't seen.
+  const cutoff = Date.now() - r.maxAge * DAY;
+  const close = items.map((item, n) => [n === at || out.has(item.url) || out.has(item.source) || you.votes[item.url] || item.date < cutoff || !(r.mix[item.kind] > 0) || (item.short && !r.shorts) ? 0 : similarity(data.vectors[at], data.vectors[n]), item])
+    .filter(([s]) => s > 0.12).sort((a, b) => b[0] - a[0]).slice(0, 2)
+    .map(([value, item]) => ({ item, score: value, parts: [], liked: items[at].title }));
+  const first = new Set(close.map(f => f.item.url));
+  return [...close, ...feed.filter(f => !first.has(f.item.url))].slice(0, size);
+}
+
+/** For the Algo page: a few hundred items to play with, and the age in days of everything. */
+export function lab(items, you, now = Date.now()) {
+  const recent = items.filter(i => now - i.date < 60 * DAY && i.kind !== 'report'), every = Math.max(1, Math.floor(recent.length / 500));
+  const voted = new Set(Object.keys(you.votes));
+  return { ages: items.map(i => Math.max(0, Math.floor((now - i.date) / DAY))), kinds: items.map(i => i.kind),
+    items: recent.filter((i, n) => n % every === 0 || i.pick || voted.has(i.url)).map(({ src, avatar, img, audio, ...i }) => ({ ...i, desc: (i.desc ?? '').slice(0, 200) })) };
+}
+
+/** Up next: your For you page, minus what you've just watched. */
+export function watch({ items, you, sources }, { id, recipe, seen = [] }) {
+  const data = prepared(items), url = `https://www.youtube.com/watch?v=${id}`;
+  const item = items[data.index.get(url)] ?? you.saved[url] ?? you.votes[url]?.item;
+  if (!item) throw new Error('That video isn’t in your collection any more.');
+  return { item, next: page({ items, you, sources }, { recipe, seen: [...seen, url], size: 30 }).map(f => f.item) };
+}

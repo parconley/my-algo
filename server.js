@@ -1,0 +1,190 @@
+// Gathers items, keeps your choices in ./data, serves the page. All ranking happens in public/algo.js.
+import http from 'node:http';
+import { readFile, writeFile, rename, mkdir, stat } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { gather } from './src/gather.js';
+import { page, watch, lab, fromSource } from './src/feed.js';
+import { read, peek } from './src/read.js';
+import { TYPES as KINDS_OF_SOURCE, upgrade } from './src/sources.js';
+
+const ROOT = path.dirname(fileURLToPath(import.meta.url));
+const DATA = process.env.MY_ALGO_DATA ?? path.join(ROOT, 'data');
+const PORT = Number(process.env.PORT ?? 4747);
+const STALE = 3 * 36e5;
+await mkdir(DATA, { recursive: true });
+
+const load = async (name, fallback) => {
+  let text;
+  try { text = await readFile(path.join(DATA, name), 'utf8'); } catch (e) { if (e.code === 'ENOENT') return fallback; throw e; }
+  return JSON.parse(text); // a damaged file should stop us, not be silently replaced
+};
+const queues = {};
+const save = (name, value) => queues[name] = (queues[name] ?? Promise.resolve()).catch(() => {}).then(async () => {
+  const file = path.join(DATA, name);
+  await writeFile(file + '.tmp', JSON.stringify(value, null, name === 'items.json' ? 0 : 2));
+  await rename(file + '.tmp', file);
+});
+
+if (!await stat(path.join(DATA, 'sources.json')).catch(() => null)) await save('sources.json', upgrade(JSON.parse(await readFile(path.join(ROOT, 'defaults/sources.json'), 'utf8'))));
+let sources = [], answers = { at: 0, answers: {}, errors: {} }, pool = null, you;
+let store = await load('items.json', { at: 0, items: [], report: {} });
+if (Array.isArray(store.report)) store.report = {};
+
+// These files can also be changed from outside: by the commands in src/, by Claude Code, or by hand.
+const ages = {};
+async function reread(name, use) {
+  const age = await stat(path.join(DATA, name)).then(s => s.mtimeMs, () => 0);
+  if (age === ages[name]) return;
+  use(await load(name, null)); ages[name] = age;
+}
+async function look() {
+  await reread('sources.json', v => { sources = upgrade(v).sources; pool = null; });
+  await reread('answers.json', v => { if (v) answers = v; pool = null; });
+  await reread('you.json', v => { you = { votes: {}, hidden: [], topics: [], muted: [], blocked: [], recipes: [], saved: {}, current: null, ...v }; });
+}
+await look();
+
+const reportItem = (s, a) => ({ url: `report:${s.id}/${a.at}`, title: a.title, desc: a.dek, kind: 'report', source: s.name, date: a.at, linkedBy: [], src: [s.id], refs: a.refs.length, pick: { at: a.at } });
+/** Everything gathered, plus everything Claude answered. */
+function everything() {
+  if (pool?.from !== store.items) {
+    const all = new Map(store.items.map(i => [i.url, i]));
+    for (const s of sources) for (const a of [...(answers.answers[s.id] ?? [])].reverse()) {
+      if (a.filled) { for (const i of a.items) all.set(i.url, { ...all.get(i.url), ...i }); continue; }
+      if (a.sections) { const i = reportItem(s, a); all.set(i.url, i); continue; }
+      for (const i of a.items) { const was = all.get(i.url); all.set(i.url, { ...i, ...was, src: [...new Set([...(was?.src ?? []), ...i.src])], pick: { ...i.pick, by: s.type === 'claude-person' ? s.name : undefined } }); }
+    }
+    // What only an unfollowed source brought goes away with it. Things others linked to stay.
+    const here = new Set(sources.map(s => s.id)), stays = i => !i.src?.length || i.src.some(id => here.has(id)) || i.linkedBy?.some(n => n !== i.source);
+    pool = { from: store.items, items: [...all.values()].filter(stays) };
+  }
+  return pool.items;
+}
+const changedAt = () => store.at && Math.max(store.at, answers.at);
+/** For each source: how much it gave, when it last had something, and whether it's failing. */
+function overview() {
+  const count = {}, last = {};
+  for (const i of everything()) for (const id of i.src ?? []) { count[id] = (count[id] ?? 0) + 1; if (!(last[id] > i.date) && !i.undated) last[id] = i.date; }
+  return sources.map(s => {
+    const a = answers.answers[s.id]?.[0];
+    return { ...s, ...(s.type.startsWith('claude-') ? {} : { query: undefined }), group: KINDS_OF_SOURCE[s.type]?.group, typeName: KINDS_OF_SOURCE[s.type]?.name, count: count[s.id] ?? 0, last: last[s.id],
+      error: answers.errors[s.id]?.message ?? store.report[s.id]?.error, ...(a ? { asked: a.at, title: a.title, dek: a.dek, what: a.what } : {}) };
+  });
+}
+/** Unfollow, or change your mind. Unfollowed sources are kept in their own file so they can come back. */
+let following = Promise.resolve();
+const follow = (id, yes) => following = following.catch(() => {}).then(async () => {
+  await look();
+  const gone = await load('unfollowed.json', []), from = yes ? gone : sources, s = from.find(s => s.id === id);
+  if (!s) { if ((yes ? sources : gone).some(s => s.id === id)) return { ok: true }; throw new Error('That source is gone.'); }
+  const left = gone.filter(x => x.id !== id), { unfollowedAt, ...plain } = s;
+  // Write the place it is going to first, so a crash in between can't lose it.
+  if (!yes) await save('unfollowed.json', [...left, { ...s, unfollowedAt: Date.now() }]);
+  await save('sources.json', { sources: yes ? [...sources, plain] : sources.filter(x => x.id !== id) });
+  if (yes) await save('unfollowed.json', left);
+  await look();
+  return { ok: true };
+});
+let progress = null, fresh = 0, lastSeen = 0;
+
+async function refresh() {
+  if (progress) return;
+  progress = { done: 0, total: 0 };
+  try {
+    const { items, report } = await gather(sources, store.items, { people: Object.fromEntries(Object.entries(answers.answers).map(([id, a]) => [id, a[0]])), onProgress: (done, total) => { progress = { done, total }; } });
+    const had = new Set(store.items.map(i => i.url));
+    fresh = items.filter(i => !had.has(i.url)).length;
+    store = { at: Date.now(), items, report };
+    await save('items.json', store);
+  } catch (e) { console.error('Refresh failed:', e); } finally { progress = null; }
+}
+
+/** Only things already in your feed can be opened, so a page can't make this fetch just any address. */
+const item = url => { const i = everything().find(i => i.url === url) ?? you.saved[url] ?? you.votes[url]?.item; if (!i) throw new Error('That one is no longer here.'); return i; };
+const list = (v, max = 200) => {
+  if (!Array.isArray(v)) throw new Error('Expected a list');
+  return v.slice(-max).map(x => String(x).trim().slice(0, 2000)).filter(Boolean);
+};
+const api = {
+  'GET /api/status': () => { lastSeen = Date.now(); return { at: changedAt(), progress, fresh }; },
+  'GET /api/state': () => ({ at: changedAt(), you, total: everything().length, sources: overview() }),
+  'GET /api/lab': () => lab(everything(), you),
+  'POST /api/feed': b => ({ feed: page({ items: everything(), you, sources }, { ...b, size: Math.min(Number(b.size) || 12, 100) }) }),
+  'POST /api/watch': b => watch({ items: everything(), you, sources }, b),
+  'POST /api/source': b => {
+    const s = sources.find(s => s.id === b.id);
+    if (!s) throw new Error('That source is gone.');
+    const { bio, what, places, at } = answers.answers[s.id]?.[0] ?? {};
+    return { source: overview().find(x => x.id === s.id), about: KINDS_OF_SOURCE[s.type]?.what, bio, what, places, at, total: fromSource(everything(), s).length };
+  },
+  'POST /api/report': b => {
+    const s = sources.find(s => s.id === b.id), a = answers.answers[b.id]?.find(a => a.at === Number(b.at));
+    if (!s || !a?.sections) throw new Error('That report is gone.');
+    const more = everything().filter(i => i.kind === 'report' && i.date !== a.at).sort((x, y) => y.date - x.date).slice(0, 6);
+    return { report: a, item: reportItem(s, a), source: s, more };
+  },
+  'POST /api/read': async b => {
+    const i = item(b.url), s = sources.find(s => i.src?.includes(s.id) && ['blog', 'news', 'newsletter'].includes(s.type));
+    const more = everything().filter(x => x.source === i.source && x.url !== i.url && x.kind !== 'report').sort((x, y) => y.date - x.date).slice(0, 8);
+    return { ...await read(i, s?.query), item: i, source: sources.find(s => i.src?.includes(s.id))?.id, more };
+  },
+  // Most feeds leave out the picture. The page itself usually offers one, so look when a card comes into view.
+  'POST /api/peek': async b => {
+    const i = item(b.url);
+    if (!i.img && !i.looked && i.kind === 'article') {
+      i.looked = true;
+      const { img, desc } = await peek(i.url).catch(() => ({}));
+      if (img) i.img = img;
+      if (desc && !i.desc) i.desc = desc;
+    }
+    return { img: i.img, desc: i.desc };
+  },
+  'POST /api/follow': b => follow(String(b.id), b.on === true),
+  'POST /api/refresh': () => { refresh(); return { ok: true }; },
+  // The page only ever changes what you do on it. Topics, muted words and the rest are edited in the file.
+  'POST /api/you': async b => {
+    if ('hidden' in b) you.hidden = list(b.hidden, 20000);
+    if ('blocked' in b) you.blocked = list(b.blocked, 2000);
+    for (const k of ['votes', 'saved', 'current']) if (b[k] && typeof b[k] === 'object') you[k] = b[k];
+    await save('you.json', you);
+    return { ok: true };
+  },
+};
+
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' };
+const CSP = "default-src 'self'; img-src 'self' https:; media-src https:; frame-src https://www.youtube-nocookie.com https://platform.twitter.com; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
+const PUBLIC = path.join(ROOT, 'public');
+
+http.createServer(async (req, res) => {
+  const json = (code, body) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)); };
+  try {
+    // Only this computer's own page may talk to us, not some website open in another tab.
+    if (![`localhost:${PORT}`, `127.0.0.1:${PORT}`].includes(req.headers.host)) return json(403, { error: 'Wrong host' });
+    const { pathname } = new URL(req.url, 'http://localhost');
+    const route = api[`${req.method} ${pathname}`];
+    if (route) {
+      await look();
+      let body = {};
+      if (req.method === 'POST') {
+        const foreign = req.headers.origin && req.headers.origin !== `http://${req.headers.host}`;
+        if (!req.headers['content-type']?.startsWith('application/json') || foreign) return json(403, { error: 'Not allowed' });
+        const parts = []; let size = 0;
+        for await (const c of req) { if ((size += c.length) > 8e6) return json(413, { error: 'Too large' }); parts.push(c); }
+        body = JSON.parse(Buffer.concat(parts).toString() || '{}');
+      }
+      return json(200, await route(body));
+    }
+    const file = path.join(PUBLIC, pathname === '/' ? 'index.html' : pathname);
+    const type = TYPES[path.extname(file)];
+    if (req.method !== 'GET' || !file.startsWith(PUBLIC + path.sep) || !type) return json(404, { error: 'Not found' });
+    const data = await readFile(file);
+    res.writeHead(200, { 'content-type': `${type}; charset=utf-8`, 'content-security-policy': CSP, 'referrer-policy': 'strict-origin-when-cross-origin', 'x-content-type-options': 'nosniff', 'cache-control': 'no-cache' });
+    res.end(data);
+  } catch (e) { json(e.code === 'ENOENT' ? 404 : 400, { error: e.message }); }
+}).listen(PORT, '127.0.0.1', () => {
+  console.log(`My Algo is at http://localhost:${PORT}`);
+  if (Date.now() - store.at > STALE) refresh();
+  // While the page is open, look for new things once an hour.
+  setInterval(async () => { await look().catch(e => console.error(e.message)); if (Date.now() - lastSeen < 3 * 60e3 && Date.now() - store.at > 36e5) refresh(); }, 60e3);
+});

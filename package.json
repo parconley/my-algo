@@ -1,0 +1,9 @@
+{
+  "name": "my-algo",
+  "version": "0.1.0",
+  "description": "A discovery algorithm you own: YouTube, papers, blogs and social in one feed, ranked by rules you can see and change.",
+  "type": "module",
+  "license": "MIT",
+  "engines": { "node": ">=20" },
+  "scripts": { "start": "node server.js", "ask": "node src/scout.js", "sources": "node src/cli.js", "daily": "node src/daily.js", "test": "node --check public/app.js && node --check public/explore.js && node --check public/cards.js && node --check public/ui.js && node --test" }
+}

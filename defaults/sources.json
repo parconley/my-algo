@@ -1,0 +1,16 @@
+{
+  "feeds": [
+    { "title": "3Blue1Brown", "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UCYO_jab_esuFRV4b17AJtAw", "category": "YouTube" },
+    { "title": "Quanta Magazine", "url": "https://www.quantamagazine.org/feed/", "category": "Blogs" },
+    { "title": "Simon Willison", "url": "https://simonwillison.net/atom/everything/", "category": "Blogs" },
+    { "title": "Marginal Revolution", "url": "https://marginalrevolution.com/feed", "category": "Blogs" }
+  ],
+  "arxiv": ["recommender systems"],
+  "europepmc": [],
+  "bluesky": [],
+  "hackernews": true,
+  "lobsters": true,
+  "huggingface": true,
+  "mastodon": true,
+  "blueskyPopular": false
+}

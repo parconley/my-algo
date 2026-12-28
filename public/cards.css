@@ -1,0 +1,239 @@
+/* Each card borrows the look of the place it came from. */
+.item { margin: 0 0 42px; }
+.because { margin: 0 0 9px; font: italic 16px/1.4 Georgia, serif; color: var(--soft); }
+.because.picked { color: var(--ink); }
+.because.liked { color: var(--pine); }
+.card { font-size: 15px; line-height: 1.4; overflow-wrap: anywhere; }
+.card p { margin: 0; }
+.card .name { color: inherit; text-decoration: none; }
+.card .name:hover { text-decoration: underline; }
+.card button { background: none; border: 0; padding: 0; text-align: left; }
+.icon { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
+.avatar { flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: hsl(var(--hue, 0) 48% 42%); color: #fff; font-weight: 600; font-size: 18px; object-fit: cover; }
+.photo { display: block; }
+.photo img { display: block; width: 100%; max-height: 420px; object-fit: cover; }
+.sum { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+
+.acts { display: flex; align-items: center; gap: 6px; margin-top: 12px; }
+.votes { display: flex; background: #f2f2f2; border-radius: 19px; margin-right: 4px; }
+.votes .act { padding: 0 14px; height: 38px; border-radius: 19px; font-weight: 600; color: #222; }
+.votes .act + .act { border-left: 0; position: relative; }
+.votes .act + .act::before { content: ""; position: absolute; left: 0; top: 9px; bottom: 9px; width: 1px; background: #ccc; }
+.votes .act:hover { background: #e4e4e4; }
+.votes .like[aria-pressed=true] { color: #2f6b57; } .votes .no[aria-pressed=true] { color: #b4553f; }
+.acts > .act { width: 38px; height: 38px; justify-content: center; border-radius: 50%; }
+.acts > .act:hover { background: #eaefec; }
+.acts > .act span { display: none; }
+.act.pop .icon { animation: pop .45s cubic-bezier(.2, 1.8, .4, 1); }
+@keyframes pop { 0% { transform: scale(1); } 35% { transform: scale(1.6) rotate(-14deg); } 100% { transform: none; } }
+.folded { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; background: #f5f5f5; border-radius: 12px; padding: 12px 18px; font-size: 15px; }
+.folded p { margin: 0; flex: 1; }
+.folded button { background: #fff; border: 1px solid #ccc; border-radius: 16px; padding: 3px 14px; }
+.act { display: inline-flex; align-items: center; gap: 6px; color: #606060; font-size: 14px; min-height: 30px; }
+.act:hover { color: #000; }
+.act[aria-pressed=true] { color: #2f6b57; font-weight: 700; }
+.act[aria-pressed=true] .icon { fill: currentColor; }
+.avatar { position: relative; overflow: hidden; }
+.avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.avatar.has { background: #fff; color: transparent; }
+.peek { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; pointer-events: none; }
+
+/* YouTube */
+.f-youtube { font-family: Roboto, Arial, sans-serif; color: #0f0f0f; }
+.f-youtube .thumb { position: relative; display: block; width: 100%; aspect-ratio: 16/9; border-radius: 12px; overflow: hidden; background: #000; }
+.f-youtube .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.f-youtube .playbtn { position: absolute; inset: 0; margin: auto; width: 68px; height: 48px; border-radius: 12px; background: #f03; display: grid; place-items: center; opacity: 0; transition: opacity .15s; }
+.f-youtube .thumb:hover .playbtn, .f-youtube .thumb:focus-visible .playbtn { opacity: 1; }
+.f-youtube .playbtn .icon { fill: #fff; stroke: #fff; width: 26px; height: 26px; }
+.f-youtube .under { display: flex; gap: 12px; margin-top: 12px; }
+.f-youtube .name { font-size: 16px; line-height: 22px; font-weight: 500; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.f-youtube .meta { color: #606060; font-size: 14px; line-height: 20px; }
+
+/* X and Bluesky */
+.f-x, .f-bluesky, .f-toot { background: #fff; font-family: "Segoe UI", system-ui, Helvetica, Arial, sans-serif; color: #0f1419; border: 1px solid #cfd9de; border-radius: 16px; padding: 12px 16px 8px; }
+.tweet { display: flex; gap: 12px; }
+.tweet .col { flex: 1; min-width: 0; }
+.tweet .who { display: flex; flex-wrap: wrap; gap: 0 5px; color: #536471; }
+.tweet .who b { color: #0f1419; }
+.tweet .who a { color: inherit; text-decoration: none; }
+.tweet .who a:hover { text-decoration: underline; }
+.tweet .say { font-size: 16px; line-height: 1.4; margin-top: 2px; white-space: pre-line; }
+.tweet > .icon { width: 20px; height: 20px; color: #0f1419; stroke-width: 2.6; }
+.xpost { position: relative; }
+.xpost iframe { position: absolute; top: 0; left: 0; width: 100%; height: 10px; border: 0; opacity: 0; pointer-events: none; }
+.xpost.real .tweet { display: none; }
+.xpost.real iframe { position: static; display: block; opacity: 1; pointer-events: auto; max-width: 550px; margin: 0 auto; }
+.f-x:has(.real) { border: 0; padding: 0; }
+.tweet .photo { margin-top: 10px; border: 1px solid #cfd9de; border-radius: 16px; overflow: hidden; }
+.tweet .counts { display: flex; gap: 40px; margin-top: 10px; color: #536471; font-size: 13px; }
+.tweet .counts span { display: inline-flex; gap: 5px; align-items: center; }
+.tweet .counts .icon { width: 17px; height: 17px; }
+.f-bluesky { border-color: #d4dbe2; border-radius: 12px; border-top: 4px solid #1185fe; }
+
+/* Hacker News */
+.f-hn { font-family: Verdana, Geneva, sans-serif; background: #f6f6ef; color: #000; padding-bottom: 8px; }
+.f-hn .bar { background: #ff6600; padding: 3px 5px; font-size: 13px; font-weight: 700; display: flex; gap: 7px; align-items: center; }
+.f-hn .bar b { border: 1px solid #fff; color: #fff; width: 20px; text-align: center; font-weight: 400; }
+.f-hn .row, .f-lobsters .row { flex-wrap: nowrap; align-items: flex-start; gap: 6px; margin: 0; padding: 10px 10px 0; }
+.f-hn .i-up { width: 11px; height: 11px; fill: #828282; stroke: none; margin-top: 5px; }
+.f-hn .name { font-size: 15px; }
+.f-hn .site, .f-hn .meta { color: #6b6b6b; font-size: 12px; }
+.f-hn .meta { margin-top: 3px; } .f-hn .meta a { color: inherit; }
+
+/* Lobsters */
+.f-lobsters { font-family: Helvetica, Arial, sans-serif; border: 1px solid #ddd; border-left: 5px solid #ac130d; padding-bottom: 8px; }
+.f-lobsters .score { width: 30px; text-align: center; color: #777; font-weight: 700; font-size: 13px; }
+.f-lobsters .i-up { width: 12px; height: 12px; display: block; margin: 2px auto 0; fill: #aaa; stroke: none; }
+.f-lobsters .name { color: #0f4a9c; font-weight: 700; font-size: 16px; }
+.f-lobsters .chip { background: #fffcd7; border: 1px solid #d5d458; border-radius: 5px; padding: 0 5px; font-size: 12px; margin-left: 6px; }
+.f-lobsters .site { color: #6b6b6b; font-style: italic; font-size: 12px; margin-left: 6px; }
+.f-lobsters .meta { color: #6b6b6b; font-size: 13px; } .f-lobsters .meta a { color: inherit; }
+
+/* arXiv and journals */
+.f-arxiv, .f-journal { border: 1px solid #ccc; color: #000; padding-bottom: 10px; }
+.f-arxiv { font-family: "Lucida Grande", "Lucida Sans Unicode", Helvetica, Arial, sans-serif; }
+.f-arxiv .bar { background: #b31b1b; color: #fff; padding: 7px 18px; font-size: 14px; }
+.f-arxiv .bar b { font-family: Georgia, serif; font-size: 17px; }
+.f-arxiv .bar span { float: right; }
+.sheet { padding: 14px 18px 0; }
+.f-arxiv .dateline { font-size: 12px; font-style: italic; color: #555; margin-bottom: 6px; }
+.f-arxiv .name { font-size: 20px; line-height: 1.3; font-weight: 700; }
+.f-arxiv .authors { color: #1f57a8; font-size: 14px; margin: 8px 0; }
+.f-arxiv .sum { font-size: 14px; line-height: 1.5; -webkit-line-clamp: 6; }
+.f-journal { font-family: Georgia, "Times New Roman", serif; border-top: 3px double #000; }
+.f-journal .journal { font-variant: small-caps; font-size: 16px; color: #444; margin-bottom: 6px; }
+.f-journal .name { font-size: 22px; line-height: 1.25; }
+.f-journal .authors { font-style: italic; margin: 8px 0; -webkit-line-clamp: 2; display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
+.f-journal .meta { font-size: 13px; color: #555; margin-top: 10px; }
+.f-arxiv .acts, .f-journal .acts { margin: 12px 18px 0; font-family: Helvetica, Arial, sans-serif; }
+
+/* GitHub */
+.f-github { font-family: -apple-system, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif; font-size: 14px; color: #1f2328; border: 1px solid #d1d9e0; border-radius: 6px; padding: 16px; }
+.repo { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; color: #59636e; }
+.repo .name { color: #0969da; font-size: 16px; }
+.repo .chip { border: 1px solid #d1d9e0; border-radius: 12px; padding: 0 8px; font-size: 12px; }
+.f-github .sum, .f-github .meta { color: #59636e; } .f-github .meta { font-size: 12px; margin-top: 8px; }
+
+/* Substack */
+.f-substack { border: 1px solid #e6e6e6; border-radius: 12px; padding: 16px; color: #363737; }
+.f-substack .under { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; }
+.f-substack .avatar { border-radius: 8px; }
+.f-substack .meta { color: #777; font-size: 13px; }
+.f-substack .photo { border-radius: 8px; overflow: hidden; margin-bottom: 12px; }
+.f-substack .name { display: block; font: 700 23px/1.2 Georgia, serif; color: #1a1a1a; }
+.f-substack .sum { color: #666; font-size: 16px; margin-top: 6px; -webkit-line-clamp: 3; }
+.f-substack .act:hover, .f-substack .act[aria-pressed=true] { color: #c94a0c; }
+
+/* Mastodon */
+.f-mastodon { border: 1px solid #c8c6dc; border-radius: 10px; padding: 0 16px 10px; }
+.preview { display: block; margin: 0 -16px; padding: 0 16px; color: #17063b; text-decoration: none; }
+.preview img { display: block; width: calc(100% + 32px); margin: 0 -16px 12px; max-height: 320px; object-fit: cover; border-radius: 9px 9px 0 0; }
+.preview span.meta { display: block; padding-top: 12px; } .preview img + span.meta { padding-top: 0; }
+.preview .name { display: block; font-size: 18px; margin: 2px 0 4px; }
+.f-mastodon .meta { color: #6b6785; font-size: 13px; margin-top: 6px; }
+.f-mastodon .act:hover, .f-mastodon .act[aria-pressed=true] { color: #5a4fe0; }
+
+/* Any other site: a front page clipping */
+.f-web { border: 1px solid #ddd; border-radius: 4px; padding-bottom: 12px; }
+.f-web .clip { max-width: none; padding: 16px 18px 0; }
+.f-web .site .avatar { width: 22px; height: 22px; font-size: 12px; border-radius: 6px; }
+.f-web .site { display: flex; gap: 8px; align-items: center; font-size: 13px; font-weight: 700; color: #555; margin-bottom: 5px; }
+.f-web .name { font: 700 22px/1.25 Georgia, "Times New Roman", serif; }
+.f-web .sum { margin-top: 7px; color: #444; -webkit-line-clamp: 3; }
+.f-web .meta { color: #6b6b6b; font-size: 13px; margin-top: 8px; }
+
+
+@media (max-width: 760px) {
+  .act { min-height: 38px; }
+  .votes .act { padding: 0 11px; }
+}
+.f-hn .acts, .f-lobsters .acts { margin: 8px 12px 0; font-family: "Segoe UI", sans-serif; }
+.f-hn .votes { background: #e9e9dc; }
+
+/* Reports from Claude */
+.f-report .thumb { position: relative; display: block; width: 100%; aspect-ratio: 16/9; border-radius: 4px; overflow: hidden; }
+.f-report .headline { position: absolute; inset: auto 0 0; padding: 70px 26px 22px; background: linear-gradient(transparent, rgb(15 24 21 / .78)); color: #fff; font: 700 30px/1.18 Georgia, serif; text-wrap: balance; }
+.f-report .thumb:hover .headline { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.f-report .dek { font: 18px/1.5 Georgia, serif; margin: 12px 0 6px; }
+.f-report .meta { color: var(--soft); font-size: 14px; }
+
+/* Podcasts */
+.f-podcast { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 16px; }
+.episode { display: flex; gap: 16px; margin-bottom: 10px; }
+.episode img { width: 92px; height: 92px; border-radius: 6px; object-fit: cover; flex: none; }
+.f-podcast .name { font-size: 18px; font-weight: 600; line-height: 1.3; }
+.f-podcast .meta { color: var(--soft); font-size: 14px; }
+.f-podcast .sum { -webkit-line-clamp: 3; }
+.f-podcast .listen { display: inline-flex; gap: 6px; align-items: center; background: var(--ink); color: #fff; border-radius: 18px; padding: 5px 18px 5px 12px; margin-top: 12px; }
+.f-podcast .listen .icon { fill: #fff; width: 16px; }
+.f-podcast audio { width: 100%; margin-top: 12px; }
+
+/* Stack Exchange */
+.f-stack { background: #fff; border: 1px solid #d6d9dc; border-radius: 5px; padding: 16px; }
+.ask-row { display: flex; gap: 18px; }
+.tally { flex: none; width: 54px; text-align: center; font-size: 12px; color: #5a6066; }
+.tally b { display: block; font-size: 18px; font-weight: 500; line-height: 1.2; }
+.tally b + b, .tally b:nth-of-type(2) { margin-top: 6px; } .tally .answered { color: #2f6f44; }
+.f-stack .name { color: #0a5cad; font-size: 17px; }
+.f-stack .chip { display: inline-block; background: #e8eef3; color: #35566f; border-radius: 3px; padding: 1px 7px; font-size: 12px; margin: 7px 5px 5px 0; }
+.f-stack .meta { color: #5a6066; font-size: 13px; }
+
+/* Are.na */
+.f-arena { font-family: Arial, Helvetica, sans-serif; }
+.f-arena .photo { border: 1px solid #e0e0e0; background: #fff; }
+.f-arena .photo img { max-height: 560px; object-fit: contain; }
+.f-arena .text { border: 1px solid #ccc; background: #fff; padding: 26px; font-size: 17px; }
+.f-arena .name { display: block; margin-top: 10px; }
+.f-arena .meta { color: #6d6d6d; font-size: 13px; margin-top: 4px; }
+
+.f-toot { border-color: #c8c6dc; border-top: 4px solid #6364ff; }
+.f-web, .f-substack, .f-github, .f-lobsters, .f-arxiv, .f-journal, .f-mastodon { background: #fff; }
+.acts > .act.join { width: auto; padding: 0 14px; border-radius: 19px; background: #f2f2f2; color: #222; font-weight: 600; text-decoration: none; }
+.acts > .act.join span { display: inline; }
+@media (max-width: 760px) { .acts > .act.join span { display: none; } .acts > .act.join { padding: 0 11px; } }
+
+/* In the feed a press opens the post here, so X's own copy only looks. Opened, it's live. */
+.card { cursor: pointer; } .opened .card { cursor: auto; }
+.xpost.real iframe { pointer-events: none; } .opened .xpost.real iframe { pointer-events: auto; }
+
+/* One thing, opened */
+.opened { max-width: 720px; margin: 0 auto 36px; }
+.opened .sum, .opened .authors { display: block; }
+.opened .f-web .name, .opened .f-substack .name { font-size: 34px; line-height: 1.18; }
+.opened .f-arxiv .name, .opened .f-journal .name { font-size: 27px; }
+.opened .f-web, .opened .f-substack { border: 0; background: none; padding: 0; }
+.opened .f-web .clip { padding: 16px 0 0; }
+.opened .photo img { max-height: 520px; border-radius: 4px; }
+.body { font: 19px/1.65 Georgia, "Times New Roman", serif; color: #1d2522; margin: 22px 0; }
+.f-arxiv .body, .f-journal .body, .f-hn .body, .f-lobsters .body { padding: 0 18px; }
+.f-github .body, .f-stack .body { font: 16px/1.6 -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; }
+.card .body p { margin: 0 0 18px; }
+.body h3 { font-size: 1.22em; line-height: 1.3; margin: 32px 0 10px; }
+.body img { display: block; max-width: 100%; height: auto; margin: 22px auto; border-radius: 3px; }
+.body small { display: block; color: var(--soft); font-size: 14px; margin: -14px 0 20px; }
+.body blockquote, .said blockquote { margin: 0 0 18px; padding-left: 18px; border-left: 3px solid #c3cdc8; color: #3d4844; }
+.body ul { margin: 0 0 18px; padding-left: 24px; } .body li { margin-bottom: 7px; }
+.body pre, .said pre { font: 14px/1.5 Consolas, Menlo, monospace; background: #f0f3f1; border-radius: 4px; padding: 14px; overflow-x: auto; white-space: pre; }
+.body code, .said code { font: .85em Consolas, Menlo, monospace; background: #edf1ef; border-radius: 3px; padding: 1px 4px; }
+.card .note { font: 15px var(--sans); color: var(--soft); border-top: 1px solid var(--line); margin: 20px 0 0; padding: 14px 0 0; }
+.f-arxiv .note, .f-journal .note, .f-hn .note, .f-lobsters .note { margin-inline: 18px; }
+
+/* What people are saying */
+.talk { max-width: 720px; margin: 0 auto; font-size: 15px; line-height: 1.5; }
+.talk > header { display: flex; justify-content: space-between; align-items: center; gap: 16px; border-top: 1px solid var(--ink); padding: 14px 0; }
+.talk h2 { font-size: 21px; }
+.talk > header a { display: inline-flex; gap: 7px; align-items: center; flex: none; background: var(--pine); color: #fff; border-radius: 19px; padding: 7px 16px; text-decoration: none; font-weight: 600; }
+.said { padding: 10px 0 2px 14px; border-left: 2px solid var(--line); margin: 0 0 10px; overflow-wrap: anywhere; }
+.said summary { cursor: pointer; list-style: none; color: var(--soft); font-size: 14px; }
+.said summary::-webkit-details-marker { display: none; }
+.said summary b { color: var(--ink); }
+.said:not([open]) > summary::after { content: " · folded"; }
+.said p { margin: 5px 0 9px; } .said img { max-width: 100%; }
+.t-hn .said { font: 13px/1.5 Verdana, Geneva, sans-serif; }
+.t-bluesky .said { border-left-color: #a9d3ff; } .t-toot .said { border-left-color: #c5c5ff; }
+
+.body math { font-size: 1.05em; display: inline-block; max-width: 100%; overflow: auto hidden; vertical-align: middle; }
+.body { overflow-wrap: break-word; }
+
+/* The follow button keeps its outline inside a video's own styling */
+.channel .follow { border: 1px solid #aeb9b4; border-radius: 16px; padding: 4px 14px; margin-left: 6px; }
